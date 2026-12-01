@@ -90,9 +90,18 @@ def league_imports_outside(src):
 
 def log(*a): print(dt.datetime.utcnow().strftime("%H:%M:%S"), *a, flush=True)
 
+# The compatibility layer (compat/sitecustomize.py, 2026-12-02): puts back numpy.NAN and fillna(method=), which newer
+# numpy and pandas removed, before Freqtrade loads a strategy. Spot Lab only; strategy files are never changed by it.
+# The leverage board and the AI league run without it, so a league bot runs on Freqtrade 2026.10 exactly as written.
+COMPAT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "compat")
+COMPAT = (not FUT) and os.path.isfile(os.path.join(COMPAT_DIR, "sitecustomize.py"))
+
 def sh(args, timeout=1800):
+    env = None
+    if COMPAT:
+        env = dict(os.environ); env["PYTHONPATH"] = COMPAT_DIR + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     try:
-        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=env)
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except subprocess.TimeoutExpired:
         return 124, "timeout"
@@ -202,6 +211,41 @@ def fetch_sources(reg_files):
             open(dest, "wb").write(z.read(n)); reg_files[os.path.basename(rel)] = label + rel
     open(stamp, "w").write(dt.datetime.utcnow().isoformat())
 
+# Strategies that need shorting, moved here from the spot Lab's list (audit of 2026-12-01), where they could not run.
+# Each is the same file, byte for byte, that the spot Lab read: its SHA-256 must match, or it is not taken.
+FUT_EXTRA = [
+    ("freqtrade/freqtrade-strategies:", _OFFICIAL, "user_data/strategies/", {
+        "AlmgrenChrissStrategy.py": "b336a714198174b8e652a4115423b37915ee8eacbd89cc412c090b61f4043522",
+        "TWAPStrategy.py": "cb565aef94b39b2a716994868ce069cfa169023122f0f1e9fafdb524beb9365b"}),
+    ("ssssi/freqtrade_strs@3ed699f6773bd3db4526eb31bd6d459b95fd2bc2:",
+     "https://codeload.github.com/ssssi/freqtrade_strs/zip/3ed699f6773bd3db4526eb31bd6d459b95fd2bc2", "binance/Archive/", {
+        "ConsensusShort.py": "2ebf30205492d6fb84a40cf516473e534ce1748d834edd63ebfecb83780a07a5"}),
+]
+
+def fetch_fut_extra(reg_files):
+    """Copy in the FUT_EXTRA files once. A file that is already here, or whose bytes differ from the spot Lab's, is left."""
+    os.makedirs(os.path.join(UD, "strategies"), exist_ok=True)
+    for label, url, folder, files in FUT_EXTRA:
+        want = {f: h for f, h in files.items() if not os.path.exists(os.path.join(UD, "strategies", f))}
+        if not want: continue
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "TradingAgentStack-strategy-lab/1.0"})
+            z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(req, timeout=120).read()))
+        except Exception as e:
+            log("moved strategies not fetched, will retry next run:", label, repr(e)[:200]); continue
+        for n in z.namelist():
+            rel = n.split("/", 1)[1] if "/" in n else n
+            f = rel[len(folder):] if rel.startswith(folder) else None
+            if f not in want: continue
+            raw = z.read(n)
+            if hashlib.sha256(raw).hexdigest() != want[f]:
+                log("moved strategy differs from the spot Lab's copy, not taken:", label + rel); continue
+            why, _ = admit(raw.decode("utf-8", "replace"))
+            if why and not label.startswith("freqtrade/"):
+                log("moved strategy not admitted:", label + rel, why); continue
+            open(os.path.join(UD, "strategies", f), "wb").write(raw); reg_files[f] = label + rel
+            log("moved from the spot Lab:", f)
+
 def list_strategies():
     code, out = sh(["freqtrade", "list-strategies", "-c", CFG, "--userdir", UD, "-1"], 300)
     names = [l.strip() for l in out.splitlines() if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", l.strip())]
@@ -282,6 +326,39 @@ def marked_drawdown(s):
         return round(float(np.max((peak - eq) / np.where(peak > 0, peak, 1.0))), 6)
     except Exception as e:
         log("marked drawdown not worked out:", repr(e)[:200]); return None
+
+def exposure(s):
+    """Time in market and money in the market, from the trade list (audit of 2026-12-01): the share of hours with at least
+    one open position, and the average share of the starting wallet that open positions held, at cost. A bot that sits in
+    cash most of the time cannot be compared with holding the coins all the time. Returns None if it cannot be worked out."""
+    try:
+        import numpy as np
+        h0 = -(-int(s["backtest_start_ts"]) // 3600000) * 3600000; n = (int(s["backtest_end_ts"]) - h0) // 3600000 + 1
+        if n < 2: return None
+        inm = np.zeros(n, bool); inv = np.zeros(n)
+        for t in s.get("trades") or []:
+            k0 = max(0, (int(t["open_timestamp"]) - h0) // 3600000); k1 = min(n - 1, (int(t["close_timestamp"]) - h0) // 3600000)
+            if k1 < k0: continue
+            inm[k0:k1 + 1] = True; inv[k0:k1 + 1] += float(t.get("max_stake_amount") or t.get("stake_amount") or 0.0)
+        start = float(s.get("starting_balance") or 1000.0)
+        return {"time_in_market": round(float(inm.mean()), 4), "avg_invested": round(float(inv.mean() / start), 4)}
+    except Exception as e:
+        log("exposure not worked out:", repr(e)[:200]); return None
+
+TRADE_FIELDS = ("pair", "is_short", "open_timestamp", "close_timestamp", "open_rate", "close_rate", "amount", "stake_amount",
+                "max_stake_amount", "profit_ratio", "profit_abs", "fee_open", "fee_close", "leverage", "exit_reason", "enter_tag",
+                "funding_fees", "nr_of_successful_entries")
+
+def save_trades(name, s, label):
+    """Every trade of a forward record, published next to results.json (2026-12-02), so that time in market, costs and
+    random-entry comparisons can be worked out from the trades themselves. Paper trades only."""
+    try:
+        rows = [{k: t.get(k) for k in TRADE_FIELDS if t.get(k) is not None} for t in s.get("trades") or []]
+        save_json(os.path.join(PUB, "trades", re.sub(r"[^A-Za-z0-9_.-]", "_", name) + ".json"),
+                  {"strategy": name, "record": label, "start": s.get("backtest_start"), "end": s.get("backtest_end"),
+                   "starting_balance": s.get("starting_balance"), "trades": rows})
+    except Exception as e:
+        log("trade list not saved:", name, repr(e)[:200])
 
 def refusal(out):
     """Freqtrade's reason when it will not run a strategy with this config, or None.
@@ -522,12 +599,51 @@ def run_league(reg, names, runnable, today):
                      **{k: bt.get(k) for k in ("trades", "leverage", "liquidations", "shorts", "funding_fees", "winrate",
                                                "market_change", "start", "end", "orders_note") if bt.get(k) is not None})
             rows.append(r)
-        ranked = sorted([r for r in rows if r["status"] in ("ok", "retired")], key=lambda r: -r["value"])
+        # A bot Freqtrade's lookahead check flags is shown with its numbers but not ranked (2026-12-02): it reads candles
+        # that had not closed yet, so its value is not comparable with the others'.
+        for r in rows:
+            if r["status"] in ("ok", "retired") and r.get("lookahead_bias") is True:
+                r["unranked"] = "lookahead: Freqtrade's check found it reads candles that had not closed yet"
+        ranked = sorted([r for r in rows if r["status"] in ("ok", "retired") and not r.get("unranked")], key=lambda r: -r["value"])
         for i, r in enumerate(ranked): r["rank"] = i + 1
         out[season] = {"season": season, "title": m.get("title"), "start": str(start), "end": str(end),
                        "day": max(0, min(day, days_total)), "days": days_total, "final": today >= end + dt.timedelta(days=1),
                        "leverage_cap": m.get("leverage_cap", 3.0), "retire_drawdown": m.get("retire_drawdown", 0.30), "bots": rows}
     return out
+
+LOOKAHEAD_BETWEEN = os.environ.get("LAB_LOOKAHEAD_BETWEEN", "1") == "1"
+
+def next_run_epoch(now=None):
+    """When the next daily run starts (RUN_HOUR, UTC), in seconds."""
+    now = now or dt.datetime.utcnow()
+    t = now.replace(hour=RUN_HOUR, minute=0, second=0, microsecond=0)
+    if now >= t: t += dt.timedelta(days=1)
+    return (t - dt.datetime(1970, 1, 1)).total_seconds()
+
+def lookahead_backlog(deadline):
+    """One lookahead check between daily runs (2026-12-02). On Dec 1, 177 of 223 spot strategies had never been checked at
+    6 to 12 a day, including every strategy that was up; a strategy cannot rank until it passes. The lab is idle about 22
+    hours a day, so it now clears the backlog then: strategies that are up first, then the ones with the most trades.
+    Returns True if it ran a check (call again at once), False if there is nothing to check or no time before the next run."""
+    if time.time() + BT_TIMEOUT + 300 > deadline: return False
+    reg = load_reg(); strategies = reg.get("strategies", {})
+    try: prev = {r["strategy"]: r for r in json.load(open(os.path.join(PUB, "results.json"))).get("results", [])}
+    except Exception: prev = {}
+    todo = [(n, m) for n, m in strategies.items() if m.get("lookahead_bias") is None and m.get("lookahead_tries", 0) < LOOKAHEAD_TRIES
+            and not m.get("retired") and (prev.get(n) or {}).get("status") == "ok"]
+    if not todo: return False
+    def prio(item):
+        lv = (prev.get(item[0]) or {}).get("live") or {}
+        return (0 if (lv.get("profit_total") or 0) > 0 else 1, -(lv.get("trades") or 0), item[0])
+    n, meta = sorted(todo, key=prio)[0]
+    today = dt.datetime.utcnow().date()
+    reg["running"] = n; save_json(REG, reg)
+    meta["lookahead_tries"] = meta.get("lookahead_tries", 0) + 1
+    meta["lookahead_bias"] = lookahead(n, today - dt.timedelta(days=20), bool(meta.get("market_orders")))
+    meta["lookahead_detail"] = dict(LA_DETAIL) or None; meta["lookahead_checked"] = str(today)
+    reg["running"] = None; save_json(REG, reg)
+    log("lookahead between runs", n, meta["lookahead_bias"], f"({len(todo) - 1} left)")
+    return True
 
 def ft_version():
     code, out = sh(["freqtrade", "--version"], 120)
@@ -543,6 +659,7 @@ def run_once():
     install_baselines(reg["files"])
     runnable = install_league(reg) if FUT else {}
     fetch_sources(reg["files"])
+    if FUT: fetch_fut_extra(reg["files"])
     fetch_pinned(reg)
     hashes = record_hashes(reg)
     names, list_err = list_strategies()
@@ -591,7 +708,11 @@ def run_once():
             r["backtest"] = dict(bt, days=BACKTEST_DAYS, label="backtest")
             r["status"] = bt.get("status")
             if days >= 1 and bt.get("status") == "ok":
-                r["live"] = dict(backtest(n, added, market=bool(meta.get("market_orders"))), label="live since " + meta["added"])
+                live = backtest(n, added, market=bool(meta.get("market_orders")), keep=True)
+                raw = live.pop("_raw", None)
+                if raw is not None:
+                    live.update(exposure(raw) or {}); save_trades(n, raw, "live since " + meta["added"])
+                r["live"] = dict(live, label="live since " + meta["added"])
             bad = [x.get("status") for x in (bt, r.get("live") or {}) if x.get("status") in ("timeout", "killed")]
             if bad: strike(meta, bad[0])
             else: meta["strikes"] = 0
@@ -610,7 +731,7 @@ def run_once():
                "lookahead_checked": sum(r.get("lookahead_bias") is not None for r in results),
                "inside_read": sum(bool((r.get("inside") or {}).get("sentence")) for r in results),
                "seconds": round(time.time() - t0), "list_error": list_err, "download_error": dl_err,
-               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the live out-of-sample record from the day it was added here. Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the live out-of-sample record from the day it was added here. Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked.")}
+               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run; the files themselves are unchanged. Fills are at candle prices with no spread or slippage, and each record shows its time in market.")}
     save_json(os.path.join(PUB, "results.json"), {"as_of": str(today), "summary": summary, "results": results, **({"league": league} if league else {})})
     save_json(os.path.join(PUB, "not-admitted.json"), {"as_of": str(today), "about": "Files from the pinned community collections that were read and not admitted, with the reason.", "files": reg.get("rejected", {})})
     save_json(os.path.join(PUB, "status.json"), summary)
@@ -646,10 +767,14 @@ if __name__ == "__main__":
             os.execv(sys.executable, [sys.executable, "-u", ME])
         last = open(os.path.join(UD, ".last_run_v4")).read().strip() if os.path.exists(os.path.join(UD, ".last_run_v4")) else ""
         rev = open(os.path.join(UD, ".last_run_rev")).read().strip() if os.path.exists(os.path.join(UD, ".last_run_rev")) else ""
+        worked = False
         if due(last, rev, dt.datetime.utcnow()):
             try: run_once()
             except Exception as e:
                 log("run failed:", repr(e))
                 save_json(os.path.join(PUB, "status.json"), {"at": dt.datetime.utcnow().isoformat() + "Z", "run_failed": repr(e)[:600]})
                 time.sleep(3600)
-        time.sleep(600)
+        elif LOOKAHEAD_BETWEEN:
+            try: worked = lookahead_backlog(next_run_epoch())
+            except Exception as e: log("lookahead between runs failed:", repr(e)[:300])
+        if not worked: time.sleep(600)
