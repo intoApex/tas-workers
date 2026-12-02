@@ -12,6 +12,8 @@ Our own baselines (hold, moving-average cross, dip buying, breakout and a coin-f
 Raw data stays on the server; /public/strategy-lab/results.json holds the per-strategy results.
 """
 import ast, csv, datetime as dt, glob, hashlib, io, json, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import realism  # costs, the trade-through rule, matched holding, random-entry twins, the luck adjustment, stages (2026-12-03)
 
 # Two labs share this file, each in its own container with its own folders and results:
 # "spot" is the Strategy Lab; "futures" is the leverage board (Binance USDT perpetuals, isolated margin, shorting allowed).
@@ -62,7 +64,7 @@ def due(last_day, last_rev, now):
     """Run once a day from RUN_HOUR, and at once when new code has been deployed since the last finished run."""
     if last_day != str(now.date()): return now.hour >= RUN_HOUR or not last_day
     return bool(CODE_REV) and last_rev != CODE_REV
-TFS = ["1m", "5m", "15m", "1h", "4h", "1d"]  # 1m: several official scalping strategies run on it
+TFS = ["1m", "5m", "15m", "30m", "1h", "4h", "1d"]  # 1m: several official scalping strategies run on it; 30m since 2026-12-03 (multi_tf reads it)
 RUN_HOUR = int(os.environ.get("LAB_RUN_HOUR", "2"))
 BACKTEST_DAYS = int(os.environ.get("LAB_BACKTEST_DAYS", "45"))
 LOOKAHEAD_PER_DAY = int(os.environ.get("LAB_LOOKAHEAD_PER_DAY", "6"))
@@ -94,7 +96,8 @@ def log(*a): print(dt.datetime.utcnow().strftime("%H:%M:%S"), *a, flush=True)
 # numpy and pandas removed, before Freqtrade loads a strategy. Spot Lab only; strategy files are never changed by it.
 # The leverage board and the AI league run without it, so a league bot runs on Freqtrade 2026.10 exactly as written.
 COMPAT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "compat")
-COMPAT = (not FUT) and os.path.isfile(os.path.join(COMPAT_DIR, "sitecustomize.py"))
+COMPAT = os.path.isfile(os.path.join(COMPAT_DIR, "sitecustomize.py"))  # both boards since 2026-12-03 (was spot only)
+COST_DIR = os.path.join(UD, "costs")  # order-book samples and tick sizes (realism.py)
 
 def sh(args, timeout=1800):
     env = None
@@ -416,6 +419,9 @@ def backtest(name, start, tf=None, market=False, end=None, keep=False):
         e = short_error(out)
         return {"status": "error", "error": "the run ended without a result for this strategy" + (f". Last error: {e}" if e else "")}
     trades = s.get("trades", [])
+    # A callback that raises (custom_stake_amount, adjust_trade_position ...) is logged by Freqtrade and skipped, so the
+    # run finishes without that part of the strategy. The record says which parts did not run (2026-12-03).
+    cb = sorted(set(re.findall(r"Unexpected error .{0,200}? calling <bound method \w+\.(\w+)", out or "")))
     extra = {"leverage": max([t.get("leverage") or 1 for t in trades] or [1]),
              "liquidations": sum(1 for t in trades if t.get("exit_reason") == "liquidation"),
              "shorts": sum(1 for t in trades if t.get("is_short")), "funding_fees": round(sum(t.get("funding_fees") or 0 for t in trades), 4)} if FUT else {}
@@ -424,7 +430,7 @@ def backtest(name, start, tf=None, market=False, end=None, keep=False):
             "max_drawdown": s.get("max_drawdown_account", s.get("max_relative_drawdown")), "max_drawdown_marked": marked_drawdown(s),
             "winrate": s.get("winrate"), "wins": s.get("wins"), "losses": s.get("losses"),
             "market_change": s.get("market_change"), "start": s.get("backtest_start"), "end": s.get("backtest_end"),
-            **({"orders_note": MARKET_NOTE} if market else {}), **({"_raw": s} if keep else {})}
+            **({"orders_note": MARKET_NOTE} if market else {}), **({"callback_errors": cb} if cb else {}), **({"_raw": s} if keep else {})}
 
 LA_DETAIL = {}  # the last lookahead-analysis row: what it found (biased signals, biased indicators) or why it could not decide
 
@@ -448,6 +454,31 @@ def lookahead(name, start, market=False):
     if not m and few and not LA_DETAIL.get("has_bias"):  # Freqtrade leaves the file empty when it can't decide
         LA_DETAIL["has_bias"] = f"not decided: {few.group(1)} trades in the test window, the check needs {few.group(2)}"
     return (m.group(1) == "True") if m else None
+
+RECURSIVE_LIMIT = 1.0  # percent: an indicator may differ by at most this much from its value with 499 candles of warm-up
+RC_DETAIL = {}
+
+def recursive(name, start, market=False):
+    """Freqtrade's recursive analysis (the warm-up check, 2026-12-03): are the strategy's indicators the same with its own
+    startup candles as with 499? An indicator that needs more history than the strategy asks for (a long EMA, anything
+    recursive) gives different values, and so different trades, depending on where a backtest starts. True if every
+    indicator is within RECURSIVE_LIMIT percent, False if one is not, None if Freqtrade could not decide."""
+    RC_DETAIL.clear()
+    code, out = sh(["freqtrade", "recursive-analysis", "-c", CFG] + (["-c", MARKET_CFG] if market else [])
+                   + ["--userdir", UD, "--strategy", name, "--timerange", start.strftime("%Y%m%d") + "-",
+                      "-p", *LA_PAIRS, "--startup-candle", "199", "499"], BT_TIMEOUT)
+    rows = re.findall(r"│\s*([^│\n]+?)\s*│\s*(-?[\d.]+)%", out or "")
+    if "Recursive Analysis" in (out or "") and rows:
+        worst = max(rows, key=lambda r: abs(float(r[1])))
+        RC_DETAIL.update({"worst_indicator": worst[0], "worst_diff_pct": float(worst[1]), "indicators": len(rows)})
+        if "lookahead bias on indicators" in out.lower() and "no lookahead bias on indicators" not in out.lower():
+            RC_DETAIL["indicator_lookahead"] = True
+        return abs(float(worst[1])) <= RECURSIVE_LIMIT
+    if code == 0 and "Recursive Analysis" not in (out or "") and "No variance" in (out or ""):
+        return True
+    e = short_error(out)
+    if e: RC_DETAIL["error"] = e
+    return None
 
 # ---- AI league --------------------------------------------------------------------------------------------------------
 SHIM = '''"""Written by the Strategy Lab (tas-workers strategy-lab/lab.py), not by the model. AI league, {season}.
@@ -631,7 +662,22 @@ def lookahead_backlog(deadline):
     except Exception: prev = {}
     todo = [(n, m) for n, m in strategies.items() if m.get("lookahead_bias") is None and m.get("lookahead_tries", 0) < LOOKAHEAD_TRIES
             and not m.get("retired") and (prev.get(n) or {}).get("status") == "ok"]
-    if not todo: return False
+    if not todo:  # then the warm-up check (2026-12-03), in the same order
+        todo = [(n, m) for n, m in strategies.items() if m.get("recursive_ok") is None and m.get("recursive_tries", 0) < LOOKAHEAD_TRIES
+                and not m.get("retired") and (prev.get(n) or {}).get("status") == "ok"]
+        if not todo: return False
+        def prio_rc(item):
+            lv = (prev.get(item[0]) or {}).get("live") or {}
+            return (0 if (lv.get("profit_total") or 0) > 0 else 1, -(lv.get("trades") or 0), item[0])
+        n, meta = sorted(todo, key=prio_rc)[0]
+        today = dt.datetime.utcnow().date()
+        reg["running"] = n; save_json(REG, reg)
+        meta["recursive_tries"] = meta.get("recursive_tries", 0) + 1
+        meta["recursive_ok"] = recursive(n, today - dt.timedelta(days=20), bool(meta.get("market_orders")))
+        meta["recursive_detail"] = dict(RC_DETAIL) or None; meta["recursive_checked"] = str(today)
+        reg["running"] = None; save_json(REG, reg)
+        log("warm-up check between runs", n, meta["recursive_ok"], f"({len(todo) - 1} left)")
+        return True
     def prio(item):
         lv = (prev.get(item[0]) or {}).get("live") or {}
         return (0 if (lv.get("profit_total") or 0) > 0 else 1, -(lv.get("trades") or 0), item[0])
@@ -649,6 +695,55 @@ def ft_version():
     code, out = sh(["freqtrade", "--version"], 120)
     m = re.search(r"freqtrade\s+([0-9][\w.\-]*)", out or "", re.I)
     return m.group(1) if m else None
+
+def realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today):
+    """The realism block of one forward record (realism.py). Each part is worked out on its own; one that fails is left
+    out and the run goes on."""
+    out = {}
+    for key, fn in (("after_costs", lambda: realism.after_costs(raw, costs, ticks, candles, bool(meta.get("market_orders")))),
+                    ("holding", lambda: realism.matched_holding(raw, candles, pairs)),
+                    ("twins", lambda: realism.twins(n, raw, candles, day=str(today)))):
+        try:
+            v = fn()
+            if v: out[key] = v
+        except Exception as e:
+            log("realism", key, "not worked out for", n, repr(e)[:200])
+    try:
+        hours, eq = marked_equity(raw)
+        st = realism.daily_stats(hours, eq)
+        if st: dstats[n] = st
+    except Exception as e:
+        log("daily returns not worked out for", n, repr(e)[:200])
+    return out
+
+def finish_realism(results, dstats, phases):
+    """After every strategy has run: the luck adjustment across all of them, then each one's stage."""
+    try: dsr, sr0, tried = realism.deflated_sharpe(dstats)
+    except Exception as e: dsr, sr0, tried = {}, None, len(dstats); log("luck adjustment failed:", repr(e)[:200])
+    for r in results:
+        n = r["strategy"]
+        if n in dsr:
+            st = dstats[n]
+            r.setdefault("realism", {})["luck"] = {"deflated_sharpe": dsr[n], "sharpe_daily": round(st["sr"], 5), "days": st["days"]}
+        if r.get("status") == "ok" and r.get("live"):
+            try:
+                r["stage"], r["stage_needs"] = realism.stage(r, phases.get(r.get("added")))
+            except Exception as e:
+                log("stage not worked out for", n, repr(e)[:200])
+    return {"strategies_in_luck_adjustment": tried, "sharpe_expected_from_luck_daily": sr0}
+
+def costs_public(costs, ticks, today):
+    """What the cost model charged on this run, per coin, for the open data."""
+    coins = {}
+    for pair, m in sorted(costs.items()):
+        coins[pair] = {"samples": m["samples"], "half_spread_bps": m["half_spread_bps"], "tick": ticks.get(pair),
+                       "per_side_bps": {side: m.get(side, {}) for side in ("buy", "sell")}}
+    return {"as_of": str(today), "model_days": realism.MODEL_DAYS, "sample_every_seconds": realism.SAMPLE_EVERY,
+            "about": ("What crossing Binance's order book cost, per side, in basis points of the order, for orders of each size: "
+                      "the median (typical) and 90th percentile (stressed) of samples taken every 15 minutes over the last 7 days. "
+                      "Market orders pay the typical cost after the exchange fee; under stress every fill pays the 90th percentile. "
+                      "A limit order counts as filled only when the price traded at least one tick (the coin's price step) through it."),
+            "coins": coins}
 
 def run_once():
     t0 = time.time(); today = dt.datetime.utcnow().date()
@@ -689,10 +784,18 @@ def run_once():
             reg["running"] = None; save_json(REG, reg)
             log("lookahead", n, meta["lookahead_bias"])
     results = []
+    pairs = json.load(open(CFG))["exchange"]["pair_whitelist"]
+    try: costs = realism.cost_model(COST_DIR)
+    except Exception as e: costs = {}; log("cost model not read:", repr(e)[:200])
+    try: ticks = realism.fetch_ticks(pairs, FUT, COST_DIR)
+    except Exception: ticks = {}
+    candles = realism.Candles(os.path.join(UD, "data", "binance"), FUT)
+    dstats, phases = {}, {}
     for n, meta in sorted(reg["strategies"].items()):
         added = dt.date.fromisoformat(meta["added"]); days = (today - added).days
         r = {"strategy": n, "source": meta.get("source"), "added": meta["added"], "days_live": days, "lookahead_bias": meta.get("lookahead_bias"),
-             "code_sha256": hashes.get(meta.get("file") or "")}
+             "recursive_ok": meta.get("recursive_ok"), "code_sha256": hashes.get(meta.get("file") or "")}
+        if meta.get("recursive_detail"): r["recursive_detail"] = meta["recursive_detail"]
         if meta.get("file"): r["inside"] = inside_of(meta["file"], n)
         if n not in names: r.update(status="not_loadable")
         elif meta.get("retired"): r.update(status="retired", error=meta["retired"])
@@ -712,12 +815,18 @@ def run_once():
                 raw = live.pop("_raw", None)
                 if raw is not None:
                     live.update(exposure(raw) or {}); save_trades(n, raw, "live since " + meta["added"])
+                    r["realism"] = realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today)
+                    if meta["added"] not in phases:
+                        try: phases[meta["added"]] = realism.month_phases(candles, pairs, int(raw["backtest_start_ts"]), int(raw["backtest_end_ts"]))
+                        except Exception: phases[meta["added"]] = (0, 0)
                 r["live"] = dict(live, label="live since " + meta["added"])
             bad = [x.get("status") for x in (bt, r.get("live") or {}) if x.get("status") in ("timeout", "killed")]
             if bad: strike(meta, bad[0])
             else: meta["strikes"] = 0
             r["seconds"] = round(time.time() - t1); reg["running"] = None
         results.append(r); log("result", n, r.get("status"), r.get("profit_total"))
+    luck = finish_realism(results, dstats, phases)
+    save_json(os.path.join(PUB, "costs.json"), costs_public(costs, ticks, today))
     save_json(REG, reg)
     league = run_league(reg, names, runnable, today) if FUT and league_seasons() else {}
     save_json(REG, reg)
@@ -730,8 +839,14 @@ def run_once():
                "lookahead_flagged": sum(r.get("lookahead_bias") is True for r in results),
                "lookahead_checked": sum(r.get("lookahead_bias") is not None for r in results),
                "inside_read": sum(bool((r.get("inside") or {}).get("sentence")) for r in results),
+               "warmup_checked": sum(r.get("recursive_ok") is not None for r in results),
+               "warmup_flagged": sum(r.get("recursive_ok") is False for r in results),
+               "tried": sum(bool(r.get("live")) for r in results),
+               "candidates": sum(r.get("stage") == "candidate" for r in results),
+               "proven_paper": sum(r.get("stage") == "proven_paper" for r in results),
+               "cost_model_coins": len(costs), "luck": luck,
                "seconds": round(time.time() - t0), "list_error": list_err, "download_error": dl_err,
-               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run; the files themselves are unchanged. Fills are at candle prices with no spread or slippage, and each record shows its time in market.")}
+               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Next to the backtester's number each record shows a result after costs (order-book costs on market orders, the trade-through rule on limit orders), a stressed version, holding for the same exposure, 1,000 random-entry twins, a luck adjustment and its stage. Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run, and lets Freqtrade find classes written with a space before the bracket; the files themselves are unchanged. The backtester fills at candle prices; next to that number each record shows a result after costs (market orders pay what crossing Binance's order book cost, sampled every 15 minutes; a limit order counts only when the price traded through it), a stressed version in which every fill pays the 90th-percentile cost, holding the coins for the same time in market, how it compares with 1,000 random-entry twins, a luck adjustment for the number of strategies tried, and the stage it has reached.")}
     save_json(os.path.join(PUB, "results.json"), {"as_of": str(today), "summary": summary, "results": results, **({"league": league} if league else {})})
     save_json(os.path.join(PUB, "not-admitted.json"), {"as_of": str(today), "about": "Files from the pinned community collections that were read and not admitted, with the reason.", "files": reg.get("rejected", {})})
     save_json(os.path.join(PUB, "status.json"), summary)
@@ -758,8 +873,9 @@ def code_changed(path, loaded):
 if __name__ == "__main__":
     ME = os.path.abspath(__file__)
     # the lab's own files: a change to any of them restarts it between runs (inside.py is imported once and would stay stale)
-    LOADED = {p: code_sig(p) for p in (ME, os.path.join(os.path.dirname(ME), "inside.py"))}
+    LOADED = {p: code_sig(p) for p in (ME, os.path.join(os.path.dirname(ME), "inside.py"), os.path.join(os.path.dirname(ME), "realism.py"))}
     os.makedirs(PUB, exist_ok=True)
+    LAST_SAMPLE = [0.0]
     sh(["freqtrade", "create-userdir", "--userdir", UD], 120)
     while True:
         if any(code_changed(p, sig) for p, sig in LOADED.items()):
@@ -768,6 +884,10 @@ if __name__ == "__main__":
         last = open(os.path.join(UD, ".last_run_v4")).read().strip() if os.path.exists(os.path.join(UD, ".last_run_v4")) else ""
         rev = open(os.path.join(UD, ".last_run_rev")).read().strip() if os.path.exists(os.path.join(UD, ".last_run_rev")) else ""
         worked = False
+        if time.time() - LAST_SAMPLE[0] >= realism.SAMPLE_EVERY:  # Binance's order book for the cost model (2026-12-03)
+            LAST_SAMPLE[0] = time.time()
+            try: realism.sample_books(json.load(open(CFG))["exchange"]["pair_whitelist"], FUT, COST_DIR)
+            except Exception as e: log("order book sample failed:", repr(e)[:200])
         if due(last, rev, dt.datetime.utcnow()):
             try: run_once()
             except Exception as e:
@@ -777,4 +897,4 @@ if __name__ == "__main__":
         elif LOOKAHEAD_BETWEEN:
             try: worked = lookahead_backlog(next_run_epoch())
             except Exception as e: log("lookahead between runs failed:", repr(e)[:300])
-        if not worked: time.sleep(600)
+        if not worked: time.sleep(300)
