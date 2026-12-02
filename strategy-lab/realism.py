@@ -1,0 +1,439 @@
+"""Strategy Lab realism layer (2026-12-03, from the Dec 1 audit of the testing engine).
+
+A forward paper record from the backtester is too kind in four ways the audit measured. This works out, for each
+strategy, what is left after each one is accounted for. Everything is computed from the trades a backtest already
+produced and from candles and order-book samples on disk, so the daily run does not get longer.
+
+1. Costs. Every 15 minutes the lab reads Binance's order book for its 20 coins and records what crossing the book
+   costs, per side, for orders of several sizes. A market order (a stop, a liquidation, a strategy that uses market
+   orders) pays that cost on top of the exchange fee. "Typical" uses the median of the last 7 days of samples,
+   "stressed" charges every fill, market or limit, the 90th-percentile cost.
+2. Limit fills. The backtester fills a limit order the moment a candle touches its price. A real limit order is only
+   certain to fill when the price trades through it, at least one tick past. Using 1-minute candles, an entry that the
+   price never traded through within its candle and the next is dropped, and an exit that was not traded through is
+   moved to the close of that window.
+3. Holding, matched to time in market. Holding the 20 coins is compared hour by hour with the share of the wallet the
+   strategy actually had in the market, so a bot that sat in cash is not credited with dodging a falling market.
+4. Luck. 1,000 random-entry twins per strategy trade the same coins, the same number of times, for the same lengths,
+   entering at random; and the deflated Sharpe ratio (Bailey and Lopez de Prado, 2014) discounts each strategy's
+   risk-adjusted return for how many strategies the lab has tried.
+
+The stage each strategy has reached (testing, candidate, proven on paper) is worked out from these with the rules
+published on the methodology page, together with the list of rules it does not meet yet.
+"""
+import datetime as dt, glob, hashlib, json, math, os, statistics, time, urllib.request
+
+SIZES = (100, 250, 500, 1000, 2500, 5000, 10000)   # order sizes in USDT whose cost is recorded
+SAMPLE_EVERY = 900                                  # seconds between order-book samples
+MODEL_DAYS = 7                                      # days of samples behind the cost model
+MIN_SAMPLES = 24                                    # a coin needs this many samples before it gets a cost
+MARKET_EXITS = {"stop_loss", "stoploss", "trailing_stop_loss", "stoploss_on_exchange", "liquidation",
+                "emergency_exit", "force_exit", "partial_exit_market"}
+TWINS = 1000
+UA = {"User-Agent": "tradingagentstack.com strategy lab (+https://tradingagentstack.com/methodology/)"}
+
+
+def _get(url, timeout=15):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return json.load(r)
+
+
+def _sym(pair):
+    return pair.split(":")[0].replace("/", "")
+
+
+# ---- 1. order-book samples and the cost model -------------------------------------------------------------------------
+
+def walk(levels, notional):
+    """Average price of a market order of `notional` quote currency against `levels` [(price, qty)], best first.
+    Returns (average price, True if the book shown was deep enough)."""
+    left, qty = notional, 0.0
+    for p, q in levels:
+        take = min(left, p * q)
+        qty += take / p; left -= take
+        if left <= 1e-9:
+            return notional / qty, True
+    return (notional - left) / qty if qty else None, False
+
+
+def book_row(pair, bids, asks, t):
+    bids = [(float(p), float(q)) for p, q in bids]; asks = [(float(p), float(q)) for p, q in asks]
+    if not bids or not asks:
+        return None
+    mid = (bids[0][0] + asks[0][0]) / 2
+    row = {"t": int(t), "pair": pair, "mid": mid, "half_spread_bps": round((asks[0][0] - bids[0][0]) / 2 / mid * 1e4, 4),
+           "buy_bps": {}, "sell_bps": {}}
+    for n in SIZES:
+        b, okb = walk(asks, n); s, oks = walk(bids, n)
+        if b and okb: row["buy_bps"][str(n)] = round((b / mid - 1) * 1e4, 4)
+        if s and oks: row["sell_bps"][str(n)] = round((1 - s / mid) * 1e4, 4)
+    return row
+
+
+def sample_books(pairs, fut, folder, now=None):
+    """One sample of every coin's order book, appended to that day's file. Returns the number of coins read."""
+    now = int(now or time.time())
+    base = "https://fapi.binance.com/fapi/v1/depth?limit=100&symbol=" if fut else "https://api.binance.com/api/v3/depth?limit=100&symbol="
+    os.makedirs(folder, exist_ok=True)
+    rows = []
+    for p in pairs:
+        try:
+            j = _get(base + _sym(p))
+            r = book_row(p, j.get("bids") or [], j.get("asks") or [], now)
+            if r: rows.append(r)
+        except Exception:
+            continue
+    if rows:
+        with open(os.path.join(folder, "books-" + dt.datetime.utcfromtimestamp(now).strftime("%Y-%m-%d") + ".jsonl"), "a") as f:
+            for r in rows: f.write(json.dumps(r, separators=(",", ":")) + "\n")
+    for old in sorted(glob.glob(os.path.join(folder, "books-*.jsonl")))[:-30]:  # keep 30 days
+        try: os.remove(old)
+        except OSError: pass
+    return len(rows)
+
+
+def fetch_ticks(pairs, fut, folder):
+    """Each coin's price step (tick size) from Binance's exchange info, kept for a day."""
+    path = os.path.join(folder, "ticks.json")
+    try:
+        old = json.load(open(path))
+        if time.time() - old.get("at", 0) < 86400: return old["ticks"]
+    except Exception:
+        old = None
+    try:
+        j = _get("https://fapi.binance.com/fapi/v1/exchangeInfo" if fut else "https://api.binance.com/api/v3/exchangeInfo?permissions=SPOT", 30)
+        want = {_sym(p): p for p in pairs}; ticks = {}
+        for s in j.get("symbols") or []:
+            if s.get("symbol") in want:
+                for flt in s.get("filters") or []:
+                    if flt.get("filterType") == "PRICE_FILTER": ticks[want[s["symbol"]]] = float(flt["tickSize"])
+        if ticks:
+            os.makedirs(folder, exist_ok=True)
+            json.dump({"at": time.time(), "ticks": ticks}, open(path, "w"))
+            return ticks
+    except Exception:
+        pass
+    return (old or {}).get("ticks") or {}
+
+
+def _pct(xs, q):
+    xs = sorted(xs)
+    if not xs: return None
+    k = (len(xs) - 1) * q; f = math.floor(k); c = math.ceil(k)
+    return xs[f] if f == c else xs[f] + (xs[c] - xs[f]) * (k - f)
+
+
+def cost_model(folder, now=None, days=MODEL_DAYS):
+    """{pair: {"samples": n, "half_spread_bps": median, "buy": {size: {"typical": bps, "stressed": bps}}, "sell": ...}}
+    from the last `days` of samples. A coin with fewer than MIN_SAMPLES samples is left out."""
+    now = now or time.time(); cut = now - days * 86400
+    by = {}
+    for path in sorted(glob.glob(os.path.join(folder, "books-*.jsonl")))[-(days + 1):]:
+        for line in open(path):
+            try: r = json.loads(line)
+            except ValueError: continue
+            if r.get("t", 0) >= cut: by.setdefault(r["pair"], []).append(r)
+    out = {}
+    for pair, rows in by.items():
+        if len(rows) < MIN_SAMPLES: continue
+        m = {"samples": len(rows), "half_spread_bps": round(statistics.median(r["half_spread_bps"] for r in rows), 3)}
+        for side in ("buy", "sell"):
+            m[side] = {}
+            for n in SIZES:
+                xs = [r[side + "_bps"][str(n)] for r in rows if str(n) in r.get(side + "_bps", {})]
+                if len(xs) >= MIN_SAMPLES // 2:
+                    m[side][str(n)] = {"typical": round(statistics.median(xs), 3), "stressed": round(_pct(xs, 0.9), 3)}
+        out[pair] = m
+    return out
+
+
+def side_cost(model, pair, side, notional, level):
+    """Cost in basis points of crossing the book for one fill, or None if the coin has no cost yet. Sizes above the
+    largest sampled one are charged the largest size's cost, scaled up by the square root of the size ratio."""
+    m = (model.get(pair) or {}).get(side) or {}
+    if not m: return None
+    sizes = sorted(int(k) for k in m)
+    for n in sizes:
+        if notional <= n: return m[str(n)][level]
+    top = sizes[-1]
+    return m[str(top)][level] * math.sqrt(notional / top)
+
+
+# ---- candles --------------------------------------------------------------------------------------------------------
+
+class Candles:
+    """1-minute and hourly candles from Freqtrade's data folder, loaded once per pair."""
+
+    def __init__(self, datadir, fut):
+        self.datadir, self.fut, self._m1, self._h1 = datadir, fut, {}, {}
+
+    def _path(self, pair, tf):
+        name = pair.replace("/", "_").replace(":", "_")
+        if self.fut: return os.path.join(self.datadir, "futures", f"{name}-{tf}-futures.feather")
+        return os.path.join(self.datadir, f"{name}-{tf}.feather")
+
+    def _load(self, pair, tf, cols):
+        import numpy as np, pandas as pd
+        d = pd.read_feather(self._path(pair, tf), columns=["date"] + cols)
+        ms = ((d["date"] - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta(milliseconds=1)).to_numpy("int64")
+        return (ms,) + tuple(d[c].to_numpy("float64") for c in cols)
+
+    def m1(self, pair):
+        if pair not in self._m1:
+            try: self._m1[pair] = self._load(pair, "1m", ["high", "low", "close"])
+            except Exception: self._m1[pair] = None
+        return self._m1[pair]
+
+    def h1(self, pair):
+        if pair not in self._h1:
+            try: self._h1[pair] = self._load(pair, "1h", ["close"])
+            except Exception: self._h1[pair] = None
+        return self._h1[pair]
+
+
+def tf_ms(tf):
+    n, u = int(tf[:-1]), tf[-1]
+    return n * {"m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}[u]
+
+
+def traded_through(c, pair, side, price, ts, window_ms, tick):
+    """True if, within [ts, ts + window), the price went at least one tick past `price` against a resting order
+    (below it for a buy, above it for a sell); False if not; None if there are no 1-minute candles for it."""
+    import numpy as np
+    m = c.m1(pair)
+    if m is None: return None
+    ms, hi, lo, _ = m
+    i0 = int(np.searchsorted(ms, ts, "left")); i1 = int(np.searchsorted(ms, ts + window_ms, "left"))
+    if i1 <= i0: return None
+    step = tick or 0.0
+    return bool(lo[i0:i1].min() <= price - step - 1e-12) if side == "buy" else bool(hi[i0:i1].max() >= price + step + 1e-12)
+
+
+def window_close(c, pair, ts, window_ms):
+    import numpy as np
+    m = c.m1(pair)
+    if m is None: return None
+    ms, _, _, cl = m
+    i = int(np.searchsorted(ms, ts + window_ms, "left")) - 1
+    return float(cl[i]) if i >= 0 else None
+
+
+# ---- 2. after costs and the trade-through rule ---------------------------------------------------------------------
+
+def after_costs(s, model, ticks, candles, market_orders=False):
+    """The forward record again, with costs and the trade-through rule. Returns None when no coin has a cost yet."""
+    trades = s.get("trades") or []
+    start = float(s.get("starting_balance") or 1000.0)
+    if not model:
+        return None
+    win = 2 * tf_ms(s.get("timeframe") or "5m")
+    out = {"dropped_entries": 0, "moved_exits": 0, "unchecked_fills": 0, "uncosted_fills": 0}
+    totals = {"typical": 0.0, "stressed": 0.0}
+    for t in trades:
+        pair = t["pair"]; short = bool(t.get("is_short"))
+        fills = sorted((o for o in t.get("orders") or [] if o.get("order_filled_timestamp")), key=lambda o: o["order_filled_timestamp"])
+        drop, shift, kinds = False, 0.0, []
+        for i, o in enumerate(fills):
+            tag = o.get("ft_order_tag") or ("" if o.get("ft_is_entry") else t.get("exit_reason") or "")
+            limit = not market_orders and (o.get("ft_is_entry") or tag not in MARKET_EXITS)
+            kinds.append(limit)
+            if not limit or tag == "force_exit": continue
+            ok = traded_through(candles, pair, o["ft_order_side"], float(o["safe_price"]), int(o["order_filled_timestamp"]), win, ticks.get(pair))
+            if ok is None:
+                out["unchecked_fills"] += 1; continue
+            if ok: continue
+            if o.get("ft_is_entry"):
+                if i == 0: drop = True; break
+                continue  # a later buy of a DCA trade: kept, counted below as unchecked
+            px = window_close(candles, pair, int(o["order_filled_timestamp"]), win)
+            if px is None: out["unchecked_fills"] += 1; continue
+            amt = float(o["amount"]); p = float(o["safe_price"])
+            shift += amt * (px - p) if o["ft_order_side"] == "sell" else amt * (p - px)
+            out["moved_exits"] += 1
+        if drop:
+            out["dropped_entries"] += 1; continue
+        for level in totals:
+            cost = 0.0
+            for o, limit in zip(fills, kinds):
+                if level == "typical" and limit: continue  # a limit order that traded through pays no spread
+                notional = float(o["amount"]) * float(o["safe_price"])
+                bps = side_cost(model, pair, o["ft_order_side"], notional, level)
+                if bps is None:
+                    if level == "typical": out["uncosted_fills"] += 1
+                    continue
+                cost += notional * bps / 1e4
+            totals[level] += float(t.get("profit_abs") or 0.0) + shift - cost
+    out["profit_total"] = round(totals["typical"] / start, 6)
+    out["profit_total_stressed"] = round(totals["stressed"] / start, 6)
+    out["trades"] = len(trades) - out["dropped_entries"]
+    return out
+
+
+# ---- 3. holding, matched to time in market -------------------------------------------------------------------------
+
+def basket_hourly(candles, pairs, hours):
+    """Equal-weight return of the coins for each hour in `hours` (ms, hour starts), from hourly closes."""
+    import numpy as np
+    rets = []
+    for p in pairs:
+        h = candles.h1(p)
+        if h is None: continue
+        ms, cl = h
+        i = np.searchsorted(ms, hours, "right") - 1
+        ok = i >= 1
+        r = np.where(ok, cl[np.clip(i, 0, None)] / cl[np.clip(i - 1, 0, None)] - 1, np.nan)
+        rets.append(r)
+    if not rets: return None
+    return np.nanmean(np.vstack(rets), axis=0)
+
+
+def matched_holding(s, candles, pairs):
+    """What holding the coins earned with the strategy's own exposure: each hour, the basket's return times the share of
+    the starting wallet the strategy had in open positions (at cost, leverage included)."""
+    try:
+        import numpy as np
+        h0 = -(-int(s["backtest_start_ts"]) // 3600000) * 3600000
+        n = (int(s["backtest_end_ts"]) - h0) // 3600000
+        if n < 2: return None
+        hours = h0 + 3600000 * np.arange(1, n + 1, dtype="int64")  # hour ends
+        f = np.zeros(n); start = float(s.get("starting_balance") or 1000.0)
+        for t in s.get("trades") or []:
+            k0 = max(0, (int(t["open_timestamp"]) - h0) // 3600000); k1 = min(n, -(-(int(t["close_timestamp"]) - h0) // 3600000))
+            if k1 <= k0: continue
+            f[k0:k1] += float(t.get("max_stake_amount") or t.get("stake_amount") or 0.0) * float(t.get("leverage") or 1.0) / start
+        r = basket_hourly(candles, pairs, hours)
+        if r is None: return None
+        r = np.nan_to_num(r)
+        full = float(np.prod(1 + r) - 1)
+        matched = float(np.prod(1 + np.clip(f * r, -1, None)) - 1)
+        return {"holding_matched": round(matched, 6), "holding_full": round(full, 6), "avg_exposure": round(float(f.mean()), 4)}
+    except Exception:
+        return None
+
+
+# ---- 4a. random-entry twins -----------------------------------------------------------------------------------------
+
+def twins(name, s, candles, n=TWINS, day=None):
+    """Share of `n` random-entry twins the strategy's result beats. Each twin makes the same trades (coin, length,
+    stake, leverage, direction, fees) but enters each one at a random minute of the record."""
+    import numpy as np
+    trades = [t for t in s.get("trades") or [] if t.get("close_timestamp") and t.get("open_timestamp")]
+    if len(trades) < 5: return None
+    start, end = int(s["backtest_start_ts"]), int(s["backtest_end_ts"])
+    seed = int(hashlib.sha256(f"{name}|{day or ''}".encode()).hexdigest()[:8], 16)
+    rng = np.random.default_rng(seed)
+    total = np.zeros(n); used = 0
+    for t in trades:
+        m = candles.m1(t["pair"])
+        if m is None: continue
+        ms, _, _, cl = m
+        dur = max(60_000, int(t["close_timestamp"]) - int(t["open_timestamp"]))
+        lo, hi = max(start, int(ms[0])), min(end, int(ms[-1])) - dur
+        if hi <= lo: continue
+        t0 = rng.integers(lo, hi, size=n)
+        i0 = np.clip(np.searchsorted(ms, t0, "right") - 1, 0, len(ms) - 1)
+        i1 = np.clip(np.searchsorted(ms, t0 + dur, "right") - 1, 0, len(ms) - 1)
+        ret = cl[i1] / cl[i0] - 1
+        if t.get("is_short"): ret = -ret
+        lev = float(t.get("leverage") or 1.0)
+        fee = (float(t.get("fee_open") or 0) + float(t.get("fee_close") or 0)) * lev
+        stake = float(t.get("max_stake_amount") or t.get("stake_amount") or 0.0)
+        total += stake * np.maximum(ret * lev - fee, -1.0)
+        used += 1
+    if used < 5: return None
+    actual = sum(float(t.get("profit_abs") or 0) for t in trades)
+    start_bal = float(s.get("starting_balance") or 1000.0)
+    return {"twins": n, "beat_share": round(float((actual > total).mean()), 4),
+            "twin_median": round(float(np.median(total)) / start_bal, 6), "twin_p95": round(float(np.percentile(total, 95)) / start_bal, 6),
+            "trades_used": used}
+
+
+# ---- 4b. luck adjustment -------------------------------------------------------------------------------------------
+
+def daily_stats(hours, eq):
+    """Sharpe ratio of daily returns (not annualised), skewness, kurtosis (normal = 3) and the number of days."""
+    import numpy as np
+    d = eq[::24]
+    if len(d) < 11: return None
+    r = d[1:] / d[:-1] - 1
+    sd = float(r.std(ddof=1))
+    if not sd > 0: return None
+    mu = float(r.mean()); z = (r - mu) / r.std(ddof=0)
+    return {"sr": mu / sd, "skew": float((z ** 3).mean()), "kurt": float((z ** 4).mean()), "days": int(len(r))}
+
+
+def deflated_sharpe(stats):
+    """({name: probability that its Sharpe ratio is above the best one expected by luck among all tried}, that best
+    Sharpe ratio expected by luck, the number of strategies tried)."""
+    from statistics import NormalDist
+    nd = NormalDist(); srs = [v["sr"] for v in stats.values()]
+    N = len(srs)
+    if N < 2: return {}, None, N
+    var = statistics.pvariance(srs); g = 0.5772156649
+    sr0 = math.sqrt(var) * ((1 - g) * nd.inv_cdf(1 - 1 / N) + g * nd.inv_cdf(1 - 1 / (N * math.e)))
+    out = {}
+    for k, v in stats.items():
+        sr, T = v["sr"], v["days"]
+        den = 1 - v["skew"] * sr + (v["kurt"] - 1) / 4 * sr * sr
+        if den <= 0 or T < 2: continue
+        out[k] = round(nd.cdf((sr - sr0) * math.sqrt(T - 1) / math.sqrt(den)), 4)
+    return out, round(sr0, 5), N
+
+
+# ---- 5. stages -----------------------------------------------------------------------------------------------------
+
+CANDIDATE_DAYS, CANDIDATE_TRADES, CANDIDATE_TRADES_DAILY, TWIN_BAR = 30, 30, 15, 0.95
+PROVEN_DAYS, PROVEN_TRADES, PROVEN_TRADES_DAILY, PROVEN_DD, LUCK_BAR = 90, 100, 40, 0.25, 0.95
+
+
+def stage(r, phases=None):
+    """("testing" | "candidate" | "proven_paper", [the rules not met yet, in plain words]) for one result row.
+    `phases`: (rising months, falling months) the record spans. "Proven with money" is never set here."""
+    lv = r.get("live") or {}; real = r.get("realism") or {}
+    daily = (lv.get("timeframe") or (r.get("backtest") or {}).get("timeframe")) == "1d"
+    days, trades = r.get("days_live") or 0, lv.get("trades") or 0
+    ac = real.get("after_costs") or {}; mh = real.get("holding") or {}; tw = real.get("twins") or {}
+    need = []
+    if days < CANDIDATE_DAYS: need.append(f"{CANDIDATE_DAYS} days of forward record ({days} so far)")
+    want = CANDIDATE_TRADES_DAILY if daily else CANDIDATE_TRADES
+    if trades < want: need.append(f"{want} trades ({trades} so far)")
+    if r.get("lookahead_bias") is not False: need.append("a clean lookahead check" if r.get("lookahead_bias") is None else "no lookahead bias (it failed the check)")
+    if r.get("recursive_ok") is not True: need.append("a clean warm-up check" if r.get("recursive_ok") is None else "indicators that do not change with more warm-up history (it failed the check)")
+    if ac.get("profit_total_stressed") is None: need.append("a result after stressed costs (the cost model is still collecting samples)")
+    elif ac["profit_total_stressed"] <= 0: need.append("to be up after stressed costs")
+    if mh.get("holding_matched") is None or ac.get("profit_total_stressed") is None: need.append("a comparison with holding for the same time in market")
+    elif ac["profit_total_stressed"] <= mh["holding_matched"]: need.append("to beat holding the coins for the same time in market")
+    if tw.get("beat_share") is None: need.append("random-entry twins (too few trades so far)")
+    elif tw["beat_share"] < TWIN_BAR: need.append(f"to beat 95% of its random-entry twins (it beats {tw['beat_share'] * 100:.0f}%)")
+    if need: return "testing", need
+    p_need = []
+    if days < PROVEN_DAYS: p_need.append(f"{PROVEN_DAYS} days of forward record ({days} so far)")
+    rising, falling = phases or (0, 0)
+    if not (rising and falling): p_need.append("a record that spans at least one rising and one falling month")
+    want = PROVEN_TRADES_DAILY if daily else PROVEN_TRADES
+    if trades < want: p_need.append(f"{want} trades ({trades} so far)")
+    dd = lv.get("max_drawdown_marked") if lv.get("max_drawdown_marked") is not None else lv.get("max_drawdown")
+    if dd is None or dd >= PROVEN_DD: p_need.append("a worst drop under 25%")
+    if (real.get("luck") or {}).get("deflated_sharpe") is None or real["luck"]["deflated_sharpe"] < LUCK_BAR: p_need.append("a positive result after the luck adjustment (deflated Sharpe ratio of 95% or more)")
+    if not r.get("author_setup_ok"): p_need.append("a positive result in its author's own setup (a second run, not built yet)")
+    if p_need: return "candidate", p_need
+    return "proven_paper", []
+
+
+def month_phases(candles, pairs, start_ms, end_ms):
+    """(rising, falling): calendar months inside the record in which the equal-weight basket rose / fell."""
+    import numpy as np
+    s = dt.datetime.utcfromtimestamp(start_ms / 1000); e = dt.datetime.utcfromtimestamp(end_ms / 1000)
+    rising = falling = 0; m = dt.datetime(s.year, s.month, 1)
+    while True:
+        nxt = dt.datetime(m.year + (m.month == 12), m.month % 12 + 1, 1)
+        if m >= s and nxt <= e:
+            hours = np.arange(int(m.timestamp() * 1000) + 3600000, int(nxt.timestamp() * 1000) + 1, 3600000, dtype="int64")
+            r = basket_hourly(candles, pairs, hours)
+            if r is not None:
+                tot = float(np.prod(1 + np.nan_to_num(r)) - 1)
+                if tot > 0: rising += 1
+                elif tot < 0: falling += 1
+        if nxt > e: break
+        m = nxt
+    return rising, falling

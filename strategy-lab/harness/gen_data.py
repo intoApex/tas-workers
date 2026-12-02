@@ -19,7 +19,7 @@ for p in PAIRS:
     wig = np.abs(rng.standard_normal(n)) * vol * close
     df = pd.DataFrame({"date": idx, "open": open_, "high": np.maximum(open_, close) + wig, "low": np.minimum(open_, close) - wig * 0.9, "close": close,
                        "volume": np.abs(rng.standard_normal(n)) * 50 + 10})
-    for tf, rule in (("1m", None), ("5m", "5min"), ("15m", "15min"), ("1h", "1h"), ("4h", "4h"), ("1d", "1D")):
+    for tf, rule in (("1m", None), ("5m", "5min"), ("15m", "15min"), ("30m", "30min"), ("1h", "1h"), ("4h", "4h"), ("1d", "1D")):
         d = df if rule is None else df.set_index("date").resample(rule).agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna().reset_index()
         d = d.astype({"open": "float64", "high": "float64", "low": "float64", "close": "float64", "volume": "float64"})
         d["date"] = d["date"].astype("datetime64[ms, UTC]")

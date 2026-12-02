@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""The Strategy Lab's realism layer (strategy-lab/realism.py, 2026-12-03): order-book costs, the trade-through rule,
+holding matched to time in market, random-entry twins, the luck adjustment and the stages.
+Run: python3 tests/test_lab_realism.py   Needs numpy and pandas; no Freqtrade and no network."""
+import json, math, os, sys, tempfile
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(REPO, "strategy-lab"))
+import numpy as np
+import realism
+
+ok = True
+def check(name, cond, extra=""):
+    global ok
+    print(("ok   " if cond else "FAIL ") + name + (f"  [{extra}]" if extra and not cond else ""))
+    ok = ok and bool(cond)
+
+# ---- the book: half spread and the cost of walking it ----
+bids = [(99.9, 1.0), (99.8, 10.0)]; asks = [(100.1, 1.0), (100.2, 10.0)]
+r = realism.book_row("BTC/USDT", bids, asks, 0)
+check("half spread of a 100.1/99.9 book is 10 bps", abs(r["half_spread_bps"] - 10.0) < 1e-6, r["half_spread_bps"])
+check("a $100 buy fills at the best ask: 10 bps from mid", abs(r["buy_bps"]["100"] - 10.0) < 1e-3, r["buy_bps"])
+check("a $250 buy walks to the second level and costs more", r["buy_bps"]["250"] > r["buy_bps"]["100"], r["buy_bps"])
+check("a size the book shown can't fill has no cost (not a made-up one)", "5000" not in r["buy_bps"], r["buy_bps"].keys())
+
+# ---- the cost model: median and 90th percentile, and a coin with too few samples is left out ----
+d = tempfile.mkdtemp()
+with open(os.path.join(d, "books-2026-12-02.jsonl"), "w") as f:
+    for i in range(30):
+        half = 1 + i / 10  # 1.0 .. 3.9 bps
+        b = [(100 - half / 100, 1e6)]; a = [(100 + half / 100, 1e6)]
+        f.write(json.dumps(realism.book_row("ETH/USDT", b, a, 1_796_000_000 + i)) + "\n")
+    f.write(json.dumps(realism.book_row("SOL/USDT", [(99, 1e6)], [(101, 1e6)], 1_796_000_000)) + "\n")
+m = realism.cost_model(d, now=1_796_000_100)
+check("the cost model has the coin with 30 samples and not the coin with one", "ETH/USDT" in m and "SOL/USDT" not in m, list(m))
+typ, st = m["ETH/USDT"]["buy"]["250"]["typical"], m["ETH/USDT"]["buy"]["250"]["stressed"]
+check("typical is the median, stressed the 90th percentile", abs(typ - 2.45) < 0.01 and st > typ, (typ, st))
+check("a size above the largest sampled one costs more, not the same", realism.side_cost(m, "ETH/USDT", "buy", 40000, "typical") > m["ETH/USDT"]["buy"]["10000"]["typical"])
+
+# ---- the trade-through rule on 1-minute candles ----
+class FakeCandles:
+    def __init__(self, rows): self.rows = rows
+    def m1(self, pair):
+        ms = np.array([r[0] for r in self.rows], dtype="int64")
+        return ms, np.array([r[1] for r in self.rows]), np.array([r[2] for r in self.rows]), np.array([r[3] for r in self.rows])
+    def h1(self, pair): return None
+T0 = 1_796_000_000_000
+# a 5m candle that opened at 100 and never went below it, then one that dipped to 99.5
+rows = [(T0 + i * 60_000, 101.0, 100.0, 100.8) for i in range(10)] + [(T0 + (10 + i) * 60_000, 100.4, 99.5, 99.8) for i in range(5)]
+c = FakeCandles(rows)
+check("a buy at the low of the window is not traded through", realism.traded_through(c, "X", "buy", 100.0, T0, 600_000, 0.01) is False)
+check("a buy at 100 is traded through when a later minute reaches 99.5", realism.traded_through(c, "X", "buy", 100.0, T0, 900_000, 0.01) is True)
+check("a sell at the high of the window is not traded through", realism.traded_through(c, "X", "sell", 101.0, T0, 600_000, 0.01) is False)
+check("no candles for the window: undecided", realism.traded_through(c, "X", "buy", 100.0, T0 + 10**9, 60_000, 0.01) is None)
+
+def order(entry, side, price, ts, amount=1.0, tag=""):
+    return {"ft_is_entry": entry, "ft_order_side": side, "safe_price": price, "order_filled_timestamp": ts, "amount": amount, "ft_order_tag": tag}
+s = {"starting_balance": 1000, "timeframe": "5m", "trades": [
+    # entry at 100, which the price never went below in its window: dropped (it made +5)
+    {"pair": "X", "profit_abs": 5.0, "exit_reason": "roi", "orders": [order(True, "buy", 100.0, T0), order(False, "sell", 105.0, T0 + 600_000, tag="roi")]},
+    # entry at 100.9 (traded through: lows of 100); ROI exit at 101.0 never traded through: moved to the window's close (99.8)
+    {"pair": "X", "profit_abs": 0.1, "exit_reason": "roi", "orders": [order(True, "buy", 100.9, T0), order(False, "sell", 101.0, T0 + 60_000, tag="roi")]},
+    # a stop-loss exit is a market order: no trade-through check, but it pays the typical cost
+    {"pair": "X", "profit_abs": -2.0, "exit_reason": "stop_loss", "orders": [order(True, "buy", 100.9, T0), order(False, "sell", 98.0, T0 + 600_000, tag="stop_loss")]},
+]}
+model = {"X": {"samples": 99, "half_spread_bps": 1, "buy": {"100": {"typical": 10.0, "stressed": 20.0}, "250": {"typical": 10.0, "stressed": 20.0}},
+               "sell": {"100": {"typical": 10.0, "stressed": 20.0}, "250": {"typical": 10.0, "stressed": 20.0}}}}
+ac = realism.after_costs(s, model, {"X": 0.01}, c)
+check("the entry that was only touched is dropped", ac["dropped_entries"] == 1, ac)
+check("the take-profit that was only touched is moved", ac["moved_exits"] >= 1, ac)
+# typical: trade 2 = 0.1 + (99.8 - 101.0) = -1.1 (limit fills pay no spread); trade 3 = -2.0 - 98.0 * 10 bps (the stop) = -2.098
+want = (-1.1 - 2.098) / 1000
+check("after costs: dropped trade removed, moved exit repriced, the stop pays the spread", abs(ac["profit_total"] - want) < 1e-6, (ac["profit_total"], want))
+check("stressed costs are worse than typical", ac["profit_total_stressed"] < ac["profit_total"], ac)
+check("no cost model yet: no after-costs number", realism.after_costs(s, {}, {}, c) is None)
+mo = realism.after_costs(s, model, {"X": 0.01}, c, market_orders=True)
+check("a strategy with market orders gets no trade-through check, and pays on every fill", mo["dropped_entries"] == 0 and mo["profit_total"] < (5 + 0.1 - 2) / 1000)
+
+# ---- luck: the deflated Sharpe ratio ----
+stats = {f"s{i}": {"sr": 0.01 * i - 0.05, "skew": 0.0, "kurt": 3.0, "days": 60} for i in range(20)}
+dsr, sr0, n = realism.deflated_sharpe(stats)
+check("the deflated Sharpe ratio rises with the Sharpe ratio", dsr["s19"] > dsr["s10"] > dsr["s0"], (dsr["s19"], dsr["s10"], dsr["s0"]))
+check("the best of 20 is not called proven by luck alone", dsr["s19"] < 0.95, dsr["s19"])
+check("20 strategies tried and a positive bar", n == 20 and sr0 > 0, (n, sr0))
+st = realism.daily_stats(None, np.array([1000.0 * (1.001 ** i) + (5 if i % 2 else 0) for i in range(24 * 40)]))
+check("daily statistics from an hourly wallet", st and st["days"] == 39 and st["sr"] > 0, st)
+
+# ---- stages ----
+base = {"status": "ok", "days_live": 40, "lookahead_bias": False, "recursive_ok": True,
+        "live": {"trades": 50, "timeframe": "5m", "max_drawdown_marked": 0.1},
+        "realism": {"after_costs": {"profit_total": 0.08, "profit_total_stressed": 0.05}, "holding": {"holding_matched": -0.02},
+                    "twins": {"beat_share": 0.97}, "luck": {"deflated_sharpe": 0.5}}}
+stg, need = realism.stage(base, (1, 1))
+check("all first checks passed: candidate", stg == "candidate", (stg, need))
+check("a candidate's page says what it still needs for proven", any("90 days" in x for x in need) and any("author" in x for x in need), need)
+b2 = json.loads(json.dumps(base)); b2["lookahead_bias"] = None
+stg, need = realism.stage(b2, (1, 1))
+check("not yet checked for lookahead: still testing", stg == "testing" and any("lookahead" in x for x in need), (stg, need))
+b3 = json.loads(json.dumps(base)); b3["realism"]["twins"]["beat_share"] = 0.80
+stg, need = realism.stage(b3, (1, 1))
+check("beats only 80% of its twins: still testing, and the page says so", stg == "testing" and any("80%" in x for x in need), need)
+b4 = json.loads(json.dumps(base)); b4["live"]["timeframe"] = "1d"; b4["live"]["trades"] = 16
+check("a daily strategy needs 15 trades, not 30", realism.stage(b4, (1, 1))[0] == "candidate")
+b5 = json.loads(json.dumps(base)); b5["realism"]["after_costs"]["profit_total_stressed"] = -0.03; b5["realism"]["holding"]["holding_matched"] = -0.2
+check("down after stressed costs: still testing even though it beats holding", realism.stage(b5, (1, 1))[0] == "testing")
+
+print("ALL OK" if ok else "FAILED")
+sys.exit(0 if ok else 1)
