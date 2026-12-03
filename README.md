@@ -7,6 +7,7 @@ how the numbers on the site are produced.
 ## How it runs
 
 - The server (Vultr, Frankfurt) pulls this repo every 10 minutes and runs `deploy.sh`.
+- Moving to a new server: `server/move.sh` (run on the new one, as root, with the old server's address). It installs what the old server runs, copies the data, the dispatch token (never printed), Caddy and its certificates, the crontabs and the tas user with the same id, stops the old server's jobs without deleting anything (`/root/tas-moved/undo.sh` there puts them back) and starts them on the new one. Then point workers.tradingagentstack.com at the new address.
   Nothing is copied to it by hand, and nobody logs in to change it: a change here is a change there.
 - Services are defined in `compose.yaml` and run under Docker.
 - Results are published read-only at `https://workers.tradingagentstack.com/`:
