@@ -34,8 +34,16 @@ rs() {  # rsync from the old server; exit 24 (a file vanished while the old serv
 [ "$(id -u)" = 0 ] || { echo "run this as root"; exit 1; }
 
 say "1/6 Installing Docker, Caddy, git, jq, rsync, python3 and cron"
+. /etc/os-release
+case "$ID $VERSION_ID" in
+  "ubuntu 24.04"|"ubuntu 24.10"|"ubuntu 25.04"|"ubuntu 25.10"|"ubuntu 26.04"|"debian 12"|"debian 13") ;;
+  *) echo "this server runs $PRETTY_NAME; reinstall it with Ubuntu 24.04 (older systems have no caddy package); stopping"; exit 1 ;;
+esac
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
+if [ "$ID" = ubuntu ] && ! apt-cache show caddy >/dev/null 2>&1; then  # caddy and docker-compose-v2 are in universe
+  apt-get install -y -qq software-properties-common >/dev/null && add-apt-repository -y universe >/dev/null && apt-get update -qq
+fi
 apt-get install -y -qq ca-certificates curl git jq rsync python3 cron ufw docker.io docker-compose-v2 caddy >/dev/null
 systemctl enable --now docker cron >/dev/null 2>&1 || true
 timedatectl set-timezone UTC 2>/dev/null || true
@@ -129,8 +137,12 @@ crontab -l -u tas >/dev/null 2>&1 || { "${SSH[@]}" 'cat /root/tas-moved/cron-tas
 if ! crontab -l 2>/dev/null | grep -q tas; then
   { crontab -l 2>/dev/null || true; "${SSH[@]}" "grep 'tas' /root/tas-moved/cron-root 2>/dev/null" || true; } | crontab -
 fi
+# every tas* unit file and drop-in folder (a timer's .service is "static", so it is copied even though only the timer was enabled)
+if "${SSH[@]}" 'ls -d /etc/systemd/system/tas* >/dev/null 2>&1'; then
+  rs "root@$OLD:/etc/systemd/system/tas*" /etc/systemd/system/ && systemctl daemon-reload || true
+fi
 for u in $("${SSH[@]}" 'cat /root/tas-moved/units 2>/dev/null' || true); do
-  rs "root@$OLD:/etc/systemd/system/$u" /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now "$u" >/dev/null
+  systemctl enable --now "$u" >/dev/null || echo "could not start $u here: check it with systemctl status $u"
 done
 "${SSH[@]}" 'cat /root/.ssh/authorized_keys' | grep -v "tas-move-" >>/root/.ssh/authorized_keys || true
 sort -u /root/.ssh/authorized_keys -o /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys
@@ -141,7 +153,7 @@ if [ -x /usr/local/bin/tas-deploy ]; then
   if crontab -l -u tas 2>/dev/null | grep -q tas-deploy; then RUN=(runuser -u tas --); else RUN=(); fi  # as whoever ran it on the old server
   timeout 1800 "${RUN[@]}" /usr/local/bin/tas-deploy || echo "the deploy reported a problem: it runs again on its own every 10 minutes"
 fi
-docker ps --format '{{.Names}}' | sed 's/^/  running: /'
+docker ps --format '{{.Names}}' | sed 's/^/  running: /' || true
 
 say "6/6 Cleaning up the one-time key"
 "${SSH[@]}" "sed -i '/tas-move-/d' /root/.ssh/authorized_keys" || true

@@ -19,7 +19,9 @@ services:
       options: {max-size: "5m", max-file: "2"}
 
   strategy-lab:
-    image: freqtradeorg/freqtrade:stable
+    # Pinned on 2026-12-03 (was :stable) to the version the spot board has run on, so a new server's first pull cannot bring
+    # a newer Freqtrade into the forward records. Move it on purpose, and say so on the Strategy Lab page.
+    image: freqtradeorg/freqtrade:2026.10
     restart: unless-stopped
     user: "0:0"
     entrypoint: ["python", "-u", "/app/lab.py"]
