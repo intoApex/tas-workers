@@ -58,6 +58,19 @@ BAD_ATTRS = {"__subclasses__", "__globals__", "__builtins__", "__import__", "__c
 STRIKES = 3  # runs in a row a strategy may time out or be killed before it is retired
 BT_TIMEOUT = int(os.environ.get("LAB_BT_TIMEOUT", "900"))
 LOOKAHEAD_TRIES = 2
+# The checks' second round (2026-12-06). On Dec 6, 135 spot strategies had no lookahead verdict and 156 no warm-up verdict:
+#  - the lookahead check looked at 3 coins over 20 days, too few trades for most strategies (Freqtrade needs 10);
+#  - the warm-up check ran with an open-ended time range, which Freqtrade ends at "now", hours after the morning's candles:
+#    75 strategies on 1m to 15m got "No data found" at the last candle;
+#  - 80 files declare no warm-up candles at all, which Freqtrade's warm-up check refuses to run.
+# Every check now ends on the last day the lab downloaded candles for, the lookahead check covers all 20 coins over
+# LA_WINDOWS days, a file that declares no warm-up is checked as if it asked for WARMUP_IF_NONE candles, and each strategy
+# still without a verdict gets its tries back once.
+CHECK_ROUND = 2
+LA_WINDOWS = (45, 85)  # days: the first try, then a longer one (a strategy that found too few trades gets more history)
+WARMUP_IF_NONE = 199   # candles: the smallest warm-up the check compares, so "settles within 199 candles" is what it tests
+WARMUP_CFG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "warmup-199.json")
+CHECK_WORKERS = max(1, int(os.environ.get("LAB_CHECK_WORKERS", "1")))  # checks run at once between daily runs (3 on the 6-core server)
 CODE_REV = os.environ.get("LAB_CODE_REV", "")
 
 def due(last_day, last_rev, now):
@@ -434,51 +447,79 @@ def backtest(name, start, tf=None, market=False, end=None, keep=False):
 
 LA_DETAIL = {}  # the last lookahead-analysis row: what it found (biased signals, biased indicators) or why it could not decide
 
-def lookahead(name, start, market=False):
-    out_csv = "/tmp/lookahead.csv"
+def _range(start, end):
+    return start.strftime("%Y%m%d") + "-" + (end.strftime("%Y%m%d") if end else "")
+
+def la_run(name, start, end=None, pairs=None, market=False, out_csv="/tmp/lookahead.csv"):
+    """Freqtrade's lookahead analysis of one strategy from `start` to `end` (whole UTC days; open-ended when end is None)
+    on `pairs`. Returns (True if it reads candles that had not closed yet, False if not, None if Freqtrade could not
+    decide; its row: signals checked, biased signals and indicators, or why it could not decide). Safe to run several at
+    once with different out_csv files."""
     if os.path.exists(out_csv): os.remove(out_csv)
-    LA_DETAIL.clear()
+    detail = {}
     code, out = sh(["freqtrade", "lookahead-analysis", "-c", CFG] + (["-c", MARKET_CFG] if market else [])
-                   + ["--userdir", UD, "--strategy", name,
-                    "--timerange", start.strftime("%Y%m%d") + "-", "-p", *LA_PAIRS,
-                    "--lookahead-analysis-exportfilename", out_csv], BT_TIMEOUT)
+                   + ["--userdir", UD, "--strategy", name, "--timerange", _range(start, end), "-p", *(pairs or LA_PAIRS),
+                      "--lookahead-analysis-exportfilename", out_csv], BT_TIMEOUT)
     if os.path.exists(out_csv):
         for row in csv.DictReader(open(out_csv)):
             if row.get("strategy") == name or len(row) and name in json.dumps(row):
-                LA_DETAIL.update({k: (row.get(k) or "").strip() for k in ("has_bias", "total_signals", "biased_entry_signals",
-                                                                           "biased_exit_signals", "biased_indicators")})
+                detail.update({k: (row.get(k) or "").strip() for k in ("has_bias", "total_signals", "biased_entry_signals",
+                                                                        "biased_exit_signals", "biased_indicators")})
                 v = (row.get("has_bias") or "").strip().lower()
-                if v in ("true", "false"): return v == "true"
-    m = re.search(name + r".*?\|\s*(True|False)\s*\|", out)
+                if v in ("true", "false"): return v == "true", detail
+    m = re.search(re.escape(name) + r".*?\|\s*(True|False)\s*\|", out or "")
     few = re.search(r"found (\d+) trades which is less than minimum_trade_amount (\d+)", out or "")
-    if not m and few and not LA_DETAIL.get("has_bias"):  # Freqtrade leaves the file empty when it can't decide
-        LA_DETAIL["has_bias"] = f"not decided: {few.group(1)} trades in the test window, the check needs {few.group(2)}"
-    return (m.group(1) == "True") if m else None
+    if not m and few and not detail.get("has_bias"):  # Freqtrade leaves the file empty when it can't decide
+        detail["has_bias"] = f"not decided: {few.group(1)} trades in the test window, the check needs {few.group(2)}"
+        detail["trades_found"] = int(few.group(1))
+    if code == 124: detail["has_bias"] = f"not decided: the check did not finish in {BT_TIMEOUT} seconds"
+    elif not m and not detail.get("has_bias"):
+        e = short_error(out)
+        if e: detail["has_bias"] = "not decided: " + e
+    return ((m.group(1) == "True") if m else None), detail
+
+def lookahead(name, start, market=False):
+    """The AI league's lookahead check, as it has run since 2026-11-22 (3 coins, open-ended), with its row in LA_DETAIL."""
+    v, d = la_run(name, start, None, LA_PAIRS, market)
+    LA_DETAIL.clear(); LA_DETAIL.update(d)
+    return v
 
 RECURSIVE_LIMIT = 1.0  # percent: an indicator may differ by at most this much from its value with 499 candles of warm-up
 RC_DETAIL = {}
 
-def recursive(name, start, market=False):
+def wu_run(name, start, end=None, market=False):
     """Freqtrade's recursive analysis (the warm-up check, 2026-12-03): are the strategy's indicators the same with its own
     startup candles as with 499? An indicator that needs more history than the strategy asks for (a long EMA, anything
-    recursive) gives different values, and so different trades, depending on where a backtest starts. True if every
-    indicator is within RECURSIVE_LIMIT percent, False if one is not, None if Freqtrade could not decide."""
-    RC_DETAIL.clear()
-    code, out = sh(["freqtrade", "recursive-analysis", "-c", CFG] + (["-c", MARKET_CFG] if market else [])
-                   + ["--userdir", UD, "--strategy", name, "--timerange", start.strftime("%Y%m%d") + "-",
-                      "-p", *LA_PAIRS, "--startup-candle", "199", "499"], BT_TIMEOUT)
+    recursive) gives different values, and so different trades, depending on where a backtest starts. Returns (True if
+    every indicator is within RECURSIVE_LIMIT percent, False if one is not, None if Freqtrade could not decide; what it
+    found). A file that declares no warm-up candles is checked as if it asked for WARMUP_IF_NONE (2026-12-06), and says so."""
+    detail = {}
+    base = ["freqtrade", "recursive-analysis", "-c", CFG] + (["-c", MARKET_CFG] if market else [])
+    tail = ["--userdir", UD, "--strategy", name, "--timerange", _range(start, end), "-p", *LA_PAIRS, "--startup-candle", "199", "499"]
+    code, out = sh(base + tail, BT_TIMEOUT)
+    if "invalid startup candle count of 0" in (out or ""):
+        detail.update(declared_startup=0, checked_with=WARMUP_IF_NONE)
+        code, out = sh(base + ["-c", WARMUP_CFG] + tail, BT_TIMEOUT)
     rows = re.findall(r"│\s*([^│\n]+?)\s*│\s*(-?[\d.]+)%", out or "")
     if "Recursive Analysis" in (out or "") and rows:
         worst = max(rows, key=lambda r: abs(float(r[1])))
-        RC_DETAIL.update({"worst_indicator": worst[0], "worst_diff_pct": float(worst[1]), "indicators": len(rows)})
+        detail.update({"worst_indicator": worst[0], "worst_diff_pct": float(worst[1]), "indicators": len(rows)})
         if "lookahead bias on indicators" in out.lower() and "no lookahead bias on indicators" not in out.lower():
-            RC_DETAIL["indicator_lookahead"] = True
-        return abs(float(worst[1])) <= RECURSIVE_LIMIT
+            detail["indicator_lookahead"] = True
+        return abs(float(worst[1])) <= RECURSIVE_LIMIT, detail
     if code == 0 and "Recursive Analysis" not in (out or "") and "No variance" in (out or ""):
-        return True
-    e = short_error(out)
-    if e: RC_DETAIL["error"] = e
-    return None
+        return True, detail
+    if code == 124: detail["error"] = f"did not finish in {BT_TIMEOUT} seconds"
+    else:
+        e = short_error(out)
+        if e: detail["error"] = e
+    return None, detail
+
+def recursive(name, start, market=False):
+    """wu_run() for one caller at a time, with what it found in RC_DETAIL."""
+    v, d = wu_run(name, start, None, market)
+    RC_DETAIL.clear(); RC_DETAIL.update(d)
+    return v
 
 # ---- AI league --------------------------------------------------------------------------------------------------------
 SHIM = '''"""Written by the Strategy Lab (tas-workers strategy-lab/lab.py), not by the model. AI league, {season}.
@@ -651,44 +692,92 @@ def next_run_epoch(now=None):
     if now >= t: t += dt.timedelta(days=1)
     return (t - dt.datetime(1970, 1, 1)).total_seconds()
 
+def lab_pairs():
+    return json.load(open(CFG))["exchange"]["pair_whitelist"]
+
+def check_end(reg):
+    """The last day the lab has candles for: the day of its last successful download (the morning run), else yesterday.
+    A check that ends at "now" finds no candles for its last hours (2026-12-06), so every check ends here."""
+    try: return dt.date.fromisoformat(reg["data_through"])
+    except Exception: return dt.datetime.utcnow().date() - dt.timedelta(days=1)
+
+def new_check_round(reg):
+    """Once per CHECK_ROUND: a strategy still without a lookahead or warm-up verdict gets its tries back. True if any did."""
+    changed = False
+    for meta in reg.get("strategies", {}).values():
+        if meta.get("check_round", 1) >= CHECK_ROUND: continue
+        if meta.get("lookahead_bias") is None: meta["lookahead_tries"] = 0
+        if meta.get("recursive_ok") is None: meta["recursive_tries"] = 0
+        meta["check_round"] = CHECK_ROUND; changed = True
+    return changed
+
+def la_job(n, meta, end):
+    """The arguments of a strategy's next lookahead check: all the lab's coins, LA_WINDOWS[try] days to `end`."""
+    days = LA_WINDOWS[min(meta.get("lookahead_tries", 0), len(LA_WINDOWS) - 1)]
+    return {"name": n, "start": end - dt.timedelta(days=days), "end": end, "pairs": lab_pairs(), "market": bool(meta.get("market_orders"))}, days
+
+def apply_lookahead(meta, v, detail, days, today):
+    meta["lookahead_bias"] = v; meta["lookahead_detail"] = dict(detail, window_days=days, coins=len(lab_pairs())) if detail or days else None
+    meta["lookahead_checked"] = str(today)
+
+def apply_warmup(meta, v, detail, today):
+    meta["recursive_ok"] = v; meta["recursive_detail"] = detail or None; meta["recursive_checked"] = str(today)
+
+CHECK_NEEDS = ("lookahead", "warm-up", "days of forward record", " trades (")
+
+def check_priority(n, prev):
+    """Strategies the checks stand between and a stage first: fewest other rules unmet, then the ones that are up, then
+    the most trades. The other rules come from the last run's stage_needs."""
+    r = prev.get(n) or {}; lv = r.get("live") or {}
+    other = sum(1 for x in r.get("stage_needs") or [] if not any(k in x for k in CHECK_NEEDS))
+    return (other, 0 if (lv.get("profit_total") or 0) > 0 else 1, -(lv.get("trades") or 0), n)
+
 def lookahead_backlog(deadline):
-    """One lookahead check between daily runs (2026-12-02). On Dec 1, 177 of 223 spot strategies had never been checked at
-    6 to 12 a day, including every strategy that was up; a strategy cannot rank until it passes. The lab is idle about 22
-    hours a day, so it now clears the backlog then: strategies that are up first, then the ones with the most trades.
-    Returns True if it ran a check (call again at once), False if there is nothing to check or no time before the next run."""
+    """The checks between daily runs (since 2026-12-02): lookahead and warm-up checks for every strategy still without a
+    verdict, up to CHECK_WORKERS at a time (2026-12-06; one at a time before, which on Dec 6 had decided 3 warm-up checks
+    in 3 days). The lab is idle about 22 hours a day. Returns True if it ran checks (call again at once), False if there
+    is nothing to check or no time before the next run."""
     if time.time() + BT_TIMEOUT + 300 > deadline: return False
     reg = load_reg(); strategies = reg.get("strategies", {})
+    if new_check_round(reg): save_json(REG, reg)
     try: prev = {r["strategy"]: r for r in json.load(open(os.path.join(PUB, "results.json"))).get("results", [])}
     except Exception: prev = {}
-    todo = [(n, m) for n, m in strategies.items() if m.get("lookahead_bias") is None and m.get("lookahead_tries", 0) < LOOKAHEAD_TRIES
-            and not m.get("retired") and (prev.get(n) or {}).get("status") == "ok"]
-    if not todo:  # then the warm-up check (2026-12-03), in the same order
-        todo = [(n, m) for n, m in strategies.items() if m.get("recursive_ok") is None and m.get("recursive_tries", 0) < LOOKAHEAD_TRIES
-                and not m.get("retired") and (prev.get(n) or {}).get("status") == "ok"]
-        if not todo: return False
-        def prio_rc(item):
-            lv = (prev.get(item[0]) or {}).get("live") or {}
-            return (0 if (lv.get("profit_total") or 0) > 0 else 1, -(lv.get("trades") or 0), item[0])
-        n, meta = sorted(todo, key=prio_rc)[0]
-        today = dt.datetime.utcnow().date()
-        reg["running"] = n; save_json(REG, reg)
-        meta["recursive_tries"] = meta.get("recursive_tries", 0) + 1
-        meta["recursive_ok"] = recursive(n, today - dt.timedelta(days=20), bool(meta.get("market_orders")))
-        meta["recursive_detail"] = dict(RC_DETAIL) or None; meta["recursive_checked"] = str(today)
-        reg["running"] = None; save_json(REG, reg)
-        log("warm-up check between runs", n, meta["recursive_ok"], f"({len(todo) - 1} left)")
-        return True
-    def prio(item):
-        lv = (prev.get(item[0]) or {}).get("live") or {}
-        return (0 if (lv.get("profit_total") or 0) > 0 else 1, -(lv.get("trades") or 0), item[0])
-    n, meta = sorted(todo, key=prio)[0]
-    today = dt.datetime.utcnow().date()
-    reg["running"] = n; save_json(REG, reg)
-    meta["lookahead_tries"] = meta.get("lookahead_tries", 0) + 1
-    meta["lookahead_bias"] = lookahead(n, today - dt.timedelta(days=20), bool(meta.get("market_orders")))
-    meta["lookahead_detail"] = dict(LA_DETAIL) or None; meta["lookahead_checked"] = str(today)
-    reg["running"] = None; save_json(REG, reg)
-    log("lookahead between runs", n, meta["lookahead_bias"], f"({len(todo) - 1} left)")
+    live = lambda n, m: not m.get("retired") and (prev.get(n) or {}).get("status") == "ok"
+    la = [("lookahead", n) for n, m in strategies.items()
+          if m.get("lookahead_bias") is None and m.get("lookahead_tries", 0) < LOOKAHEAD_TRIES and live(n, m)]
+    wu = [("warmup", n) for n, m in strategies.items()
+          if m.get("recursive_ok") is None and m.get("recursive_tries", 0) < LOOKAHEAD_TRIES and live(n, m)]
+    todo = sorted(la + wu, key=lambda j: (check_priority(j[1], prev), j[0]))[:CHECK_WORKERS]
+    if not todo: return False
+    end = check_end(reg); today = dt.datetime.utcnow().date(); jobs = []
+    for kind, n in todo:  # a try counts before it runs, so a check that brings the lab down cannot loop
+        meta = strategies[n]
+        if kind == "lookahead":
+            args, days = la_job(n, meta, end); meta["lookahead_tries"] = meta.get("lookahead_tries", 0) + 1
+            jobs.append((kind, n, days, args))
+        else:
+            meta["recursive_tries"] = meta.get("recursive_tries", 0) + 1
+            jobs.append((kind, n, 20, {"name": n, "start": end - dt.timedelta(days=20), "end": end, "market": bool(meta.get("market_orders"))}))
+    reg["checking"] = [f"{k}:{n}" for k, n, _, _ in jobs]; save_json(REG, reg)
+    from concurrent.futures import ThreadPoolExecutor
+    def run(job):
+        kind, n, days, args = job
+        try:
+            if kind == "lookahead": return job, la_run(**args, out_csv=f"/tmp/lookahead-{os.getpid()}-{re.sub(r'[^A-Za-z0-9_.-]', '_', n)}.csv")
+            return job, wu_run(**args)
+        except Exception as e:
+            return job, (None, {"error": "the check failed: " + repr(e)[:160]})
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        done = list(pool.map(run, jobs))
+    reg = load_reg(); strategies = reg.get("strategies", {})  # the registry as it is now, with the tries counted above
+    left = len(la) + len(wu) - len(jobs)
+    for (kind, n, days, _), (v, detail) in done:
+        meta = strategies.get(n)
+        if meta is None: continue
+        if kind == "lookahead": apply_lookahead(meta, v, detail, days, today)
+        else: apply_warmup(meta, v, detail, today)
+        log(("lookahead" if kind == "lookahead" else "warm-up check") + " between runs", n, v, f"({left} left)")
+    reg["checking"] = []; save_json(REG, reg)
     return True
 
 def ft_version():
@@ -768,19 +857,21 @@ def run_once():
     save_json(REG, reg)
     code, out = sh(["freqtrade", "download-data", "-c", CFG, "--userdir", UD, "--timeframes", *TFS, "--days", "60"], 3600)
     if code != 0: log("download-data failed", out[-600:])
+    else: reg["data_through"] = str(today)  # the checks end on this day (2026-12-06)
     dl_err = None if code == 0 else ("download-data failed: " + (short_error(out) or "no error line in its output"))
     deep = os.path.join(UD, ".deep_history_v1")
     if not os.path.exists(deep):  # once: long history on the slow timeframes, so strategies with long indicators get real values
         code, out = sh(["freqtrade", "download-data", "-c", CFG, "--userdir", UD, "--timeframes", "1h", "4h", "1d", "--days", "900", "--prepend"], 3600)
         if code == 0: open(deep, "w").write(str(today))
         else: log("deep history not downloaded, will retry:", out[-300:])
-    checked = 0
+    new_check_round(reg)
+    checked = 0; end = check_end(reg)
     for n, meta in sorted(reg["strategies"].items()):  # a check that cannot finish is tried twice, then left, so it never holds up the others
         if (meta.get("lookahead_bias") is None and meta.get("lookahead_tries", 0) < LOOKAHEAD_TRIES and checked < LOOKAHEAD_PER_DAY
                 and n in names and not meta.get("retired")):
             reg["running"] = n; save_json(REG, reg)
-            meta["lookahead_tries"] = meta.get("lookahead_tries", 0) + 1
-            meta["lookahead_bias"] = lookahead(n, today - dt.timedelta(days=20), bool(meta.get("market_orders"))); meta["lookahead_checked"] = str(today); checked += 1
+            args, days = la_job(n, meta, end); meta["lookahead_tries"] = meta.get("lookahead_tries", 0) + 1
+            v, detail = la_run(**args); apply_lookahead(meta, v, detail, days, today); checked += 1
             reg["running"] = None; save_json(REG, reg)
             log("lookahead", n, meta["lookahead_bias"])
     results = []
@@ -796,6 +887,7 @@ def run_once():
         r = {"strategy": n, "source": meta.get("source"), "added": meta["added"], "days_live": days, "lookahead_bias": meta.get("lookahead_bias"),
              "recursive_ok": meta.get("recursive_ok"), "code_sha256": hashes.get(meta.get("file") or "")}
         if meta.get("recursive_detail"): r["recursive_detail"] = meta["recursive_detail"]
+        if meta.get("lookahead_detail"): r["lookahead_detail"] = meta["lookahead_detail"]  # 2026-12-06: why a check is undecided, for the site
         if meta.get("file"): r["inside"] = inside_of(meta["file"], n)
         if n not in names: r.update(status="not_loadable")
         elif meta.get("retired"): r.update(status="retired", error=meta["retired"])
