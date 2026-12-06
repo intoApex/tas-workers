@@ -76,12 +76,35 @@ check("no cost model yet: no after-costs number", realism.after_costs(s, {}, {},
 mo = realism.after_costs(s, model, {"X": 0.01}, c, market_orders=True)
 check("a strategy with market orders gets no trade-through check, and pays on every fill", mo["dropped_entries"] == 0 and mo["profit_total"] < (5 + 0.1 - 2) / 1000)
 
-# ---- luck: the deflated Sharpe ratio ----
-stats = {f"s{i}": {"sr": 0.01 * i - 0.05, "skew": 0.0, "kurt": 3.0, "days": 60} for i in range(20)}
-dsr, sr0, n = realism.deflated_sharpe(stats)
-check("the deflated Sharpe ratio rises with the Sharpe ratio", dsr["s19"] > dsr["s10"] > dsr["s0"], (dsr["s19"], dsr["s10"], dsr["s0"]))
+# ---- luck: the deflated Sharpe ratio and its bar (2026-12-06) ----
+rng = np.random.default_rng(3)
+def series(mu, days, sd=0.01):  # daily returns with exactly this mean and standard deviation
+    x = rng.standard_normal(days); x = (x - x.mean()) / x.std(ddof=1); return list(mu + sd * x)
+def stat(r):
+    r = np.array(r); z = (r - r.mean()) / r.std(ddof=0)
+    return {"sr": float(r.mean() / r.std(ddof=1)), "skew": float((z ** 3).mean()), "kurt": float((z ** 4).mean()), "days": len(r), "r": list(r)}
+stats = {f"s{i}": stat(series(0.0005 * i - 0.005, 60)) for i in range(20)}
+dsr, sr0, n, how = realism.deflated_sharpe(stats)
+check("the deflated Sharpe ratio rises with the Sharpe ratio", dsr["s19"] > dsr["s10"] >= dsr["s0"] and all(dsr[f"s{i+1}"] >= dsr[f"s{i}"] for i in range(19)), (dsr["s19"], dsr["s10"], dsr["s0"]))
 check("the best of 20 is not called proven by luck alone", dsr["s19"] < 0.95, dsr["s19"])
 check("20 strategies tried and a positive bar", n == 20 and sr0 > 0, (n, sr0))
+noise = {f"n{i}": stat(list(0.01 * rng.standard_normal(90))) for i in range(150)}
+bar_noise, h = realism.luck_bar(noise)
+losers = dict(noise, **{f"burn{i}": stat(series(-0.03, 90)) for i in range(30)})
+bar_losers, h2 = realism.luck_bar(losers)
+old_way = math.sqrt(np.var([v["sr"] for v in losers.values()])) * realism._expected_max(len(losers))
+check("30 steady losers barely move the bar (the old way it was ten times higher)", bar_losers < bar_noise * 1.2 and old_way > 5 * bar_losers, (bar_noise, bar_losers, old_way))
+clones = dict(noise, **{f"n0_clone{i}": dict(noise["n0"]) for i in range(10)}, **{"n1_3x": stat([3 * x for x in noise["n1"]["r"]])})
+bar_clones, h3 = realism.luck_bar(clones)
+check("clones and a leverage variant count as the same try", h3["distinct_tries"] == 150 and h3["strategies_tried"] == 161, h3)
+check("the bar is never below the noise of a Sharpe ratio on that many days", h["spread"] >= 1 / math.sqrt(89) - 1e-9 and h["window_days"] == 90, h)
+edge = dict(noise, edge=stat(series(0.006, 90)))  # a daily Sharpe ratio of 0.6 over 90 days
+d_edge, bar_edge, _, _ = realism.deflated_sharpe(edge)
+check("a real edge over 90 days clears the bar among 150 coin-flips", d_edge["edge"] >= 0.95 and bar_edge < 0.4, (d_edge["edge"], bar_edge))
+check("and the best coin-flip does not", max(v for k, v in d_edge.items() if k != "edge") < 0.95)
+short = dict(noise, newbie=stat(series(0.002, 12)))
+_, hs = realism.luck_bar(short)
+check("a record under 20 days counts as tried but not in the spread", hs["window_days"] == 90 and hs["distinct_tries"] == 151, hs)
 st = realism.daily_stats(None, np.array([1000.0 * (1.001 ** i) + (5 if i % 2 else 0) for i in range(24 * 40)]))
 check("daily statistics from an hourly wallet", st and st["days"] == 39 and st["sr"] > 0, st)
 

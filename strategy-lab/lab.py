@@ -807,8 +807,8 @@ def realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today):
 
 def finish_realism(results, dstats, phases):
     """After every strategy has run: the luck adjustment across all of them, then each one's stage."""
-    try: dsr, sr0, tried = realism.deflated_sharpe(dstats)
-    except Exception as e: dsr, sr0, tried = {}, None, len(dstats); log("luck adjustment failed:", repr(e)[:200])
+    try: dsr, sr0, tried, how = realism.deflated_sharpe(dstats)
+    except Exception as e: dsr, sr0, tried, how = {}, None, len(dstats), {}; log("luck adjustment failed:", repr(e)[:200])
     for r in results:
         n = r["strategy"]
         if n in dsr:
@@ -819,7 +819,8 @@ def finish_realism(results, dstats, phases):
                 r["stage"], r["stage_needs"] = realism.stage(r, phases.get(r.get("added")))
             except Exception as e:
                 log("stage not worked out for", n, repr(e)[:200])
-    return {"strategies_in_luck_adjustment": tried, "sharpe_expected_from_luck_daily": sr0}
+    return {"strategies_in_luck_adjustment": tried, "sharpe_expected_from_luck_daily": sr0,
+            **{k: how[k] for k in ("distinct_tries", "window_days", "spread", "spread_from") if k in (how or {})}}
 
 def costs_public(costs, ticks, today):
     """What the cost model charged on this run, per coin, for the open data."""
