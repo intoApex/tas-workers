@@ -785,15 +785,18 @@ def ft_version():
     m = re.search(r"freqtrade\s+([0-9][\w.\-]*)", out or "", re.I)
     return m.group(1) if m else None
 
-def realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today):
+def realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today, keep=None):
     """The realism block of one forward record (realism.py). Each part is worked out on its own; one that fails is left
-    out and the run goes on."""
+    out and the run goes on. `keep`, if given, receives the per-trade cost adjustments for the curve file."""
     out = {}
-    for key, fn in (("after_costs", lambda: realism.after_costs(raw, costs, ticks, candles, bool(meta.get("market_orders")))),
+    for key, fn in (("after_costs", lambda: realism.after_costs(raw, costs, ticks, candles, bool(meta.get("market_orders")), per_trade=True)),
                     ("holding", lambda: realism.matched_holding(raw, candles, pairs)),
                     ("twins", lambda: realism.twins(n, raw, candles, day=str(today)))):
         try:
             v = fn()
+            if v and "_adj" in v:
+                adj = v.pop("_adj")
+                if keep is not None: keep["adj"] = adj
             if v: out[key] = v
         except Exception as e:
             log("realism", key, "not worked out for", n, repr(e)[:200])
@@ -821,6 +824,64 @@ def finish_realism(results, dstats, phases):
                 log("stage not worked out for", n, repr(e)[:200])
     return {"strategies_in_luck_adjustment": tried, "sharpe_expected_from_luck_daily": sr0,
             **{k: how[k] for k in ("distinct_tries", "window_days", "spread", "spread_from") if k in (how or {})}}
+
+CURVE_HOURS = 30 * 24
+
+def curve_of(n, raw, adj, candles, pairs, sha, today):
+    """One strategy's forward record as curves for charts (2026-12-06): the paper wallet with open positions at each hour's
+    price, the same with costs and the trade-through rule applied as each trade closes, holding the coins with the same
+    exposure, holding BTC, and the drop from the peak. Daily values are the wallet at 00:00 UTC on each date; "last" is
+    the end of the record; the last 30 days are also given hour by hour. None if it cannot be worked out."""
+    import numpy as np
+    hours, eq = marked_equity(raw)
+    start = float(raw.get("starting_balance") or 1000.0)
+    # the end of the record is the backtester's own result: trades still open there are closed at the last price, as
+    # Freqtrade does, so the last point matches the record's published profit (exit fees included)
+    eq[-1] = start + sum(float(t.get("profit_abs") or 0.0) for t in raw.get("trades") or [])
+    peak = np.maximum.accumulate(eq); dd = (peak - eq) / np.where(peak > 0, peak, 1.0)
+    series = {"equity": eq, "drawdown": dd}
+    if adj is not None:
+        ac = eq.copy()
+        for ts, d in adj: ac[min(int(np.searchsorted(hours, ts, "left")), len(ac) - 1):] += d
+        series["after_costs"] = ac
+    try:
+        hs = realism.holding_series(raw, candles, pairs)
+        if hs:
+            he, v = hs; k = np.searchsorted(he, hours, "right") - 1
+            series["holding_matched"] = start * np.where(k >= 0, v[np.clip(k, 0, None)], 1.0)
+    except Exception as e: log("holding curve not worked out for", n, repr(e)[:160])
+    btc = "BTC/USDT:USDT" if FUT else "BTC/USDT"
+    try:
+        known, close = hourly_prices(btc)
+        k = np.searchsorted(known, hours, "right") - 1
+        if k[0] >= 0: series["btc"] = start * close[np.clip(k, 0, None)] / close[k[0]]
+    except Exception as e: log("btc curve not worked out for", n, repr(e)[:160])
+    rnd = lambda key, x: [round(float(v), 4 if key == "drawdown" else 2) for v in x]
+    mid = np.nonzero(hours % 86400000 == 0)[0]
+    daily = {"t": [dt.datetime.utcfromtimestamp(int(hours[i]) // 1000).strftime("%Y-%m-%d") for i in mid]}
+    daily.update({k: rnd(k, v[mid]) for k, v in series.items()})
+    tail = slice(max(0, len(hours) - CURVE_HOURS), len(hours))
+    return {"strategy": n, "code_sha256": sha, "start": dt.datetime.utcfromtimestamp(int(hours[0]) // 1000).strftime("%Y-%m-%d"),
+            "as_of": str(today), "start_balance": start, "unit": "usd",
+            "last": {"at": dt.datetime.utcfromtimestamp(int(hours[-1]) // 1000).strftime("%Y-%m-%dT%H:%MZ"), **{k: rnd(k, v[-1:])[0] for k, v in series.items()}},
+            "daily": daily,
+            "hourly_30d": {"t0": int(hours[tail][0]) // 1000, "step": 3600, "equity": rnd("equity", eq[tail]), "drawdown": rnd("drawdown", dd[tail])}}
+
+def save_curves(curves, today):
+    """curves/<strategy>.json for each strategy with a forward record, and curves/index.json listing them."""
+    idx = []
+    for c in curves:
+        f = re.sub(r"[^A-Za-z0-9_.-]", "_", c["strategy"]) + ".json"
+        save_json(os.path.join(PUB, "curves", f), c)
+        idx.append({"strategy": c["strategy"], "file": f, "start": c["start"], "days": len(c["daily"]["t"]), **c["last"]})
+    save_json(os.path.join(PUB, "curves", "index.json"), {
+        "as_of": str(today), "schema": 1, "about": (
+            "Each strategy's forward paper record as curves for charts, in US dollars from a $1,000 paper wallet. daily: the "
+            "wallet at 00:00 UTC on each date; last: the end of the record; hourly_30d: the last 30 days hour by hour (t0 in "
+            "Unix seconds, step in seconds). equity values open positions at each hour's price; after_costs applies the cost "
+            "model and the trade-through rule to each trade when it closes; holding_matched holds the 20 coins with the "
+            "strategy's own exposure; btc holds BTC; drawdown is the drop from the peak so far, as a fraction. Paper trades only."),
+        "strategies": idx})
 
 def costs_public(costs, ticks, today):
     """What the cost model charged on this run, per coin, for the open data."""
@@ -882,7 +943,7 @@ def run_once():
     try: ticks = realism.fetch_ticks(pairs, FUT, COST_DIR)
     except Exception: ticks = {}
     candles = realism.Candles(os.path.join(UD, "data", "binance"), FUT)
-    dstats, phases = {}, {}
+    dstats, phases, curves = {}, {}, []
     for n, meta in sorted(reg["strategies"].items()):
         added = dt.date.fromisoformat(meta["added"]); days = (today - added).days
         r = {"strategy": n, "source": meta.get("source"), "added": meta["added"], "days_live": days, "lookahead_bias": meta.get("lookahead_bias"),
@@ -908,7 +969,10 @@ def run_once():
                 raw = live.pop("_raw", None)
                 if raw is not None:
                     live.update(exposure(raw) or {}); save_trades(n, raw, "live since " + meta["added"])
-                    r["realism"] = realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today)
+                    kept = {}
+                    r["realism"] = realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today, kept)
+                    try: curves.append(curve_of(n, raw, kept.get("adj"), candles, pairs, r.get("code_sha256"), today))
+                    except Exception as e: log("curve not worked out for", n, repr(e)[:200])
                     if meta["added"] not in phases:
                         try: phases[meta["added"]] = realism.month_phases(candles, pairs, int(raw["backtest_start_ts"]), int(raw["backtest_end_ts"]))
                         except Exception: phases[meta["added"]] = (0, 0)
@@ -920,6 +984,8 @@ def run_once():
         results.append(r); log("result", n, r.get("status"), r.get("profit_total"))
     luck = finish_realism(results, dstats, phases)
     save_json(os.path.join(PUB, "costs.json"), costs_public(costs, ticks, today))
+    try: save_curves(curves, today)
+    except Exception as e: log("curves not saved:", repr(e)[:200])
     save_json(REG, reg)
     league = run_league(reg, names, runnable, today) if FUT and league_seasons() else {}
     save_json(REG, reg)

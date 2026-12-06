@@ -220,15 +220,17 @@ def window_close(c, pair, ts, window_ms):
 
 # ---- 2. after costs and the trade-through rule ---------------------------------------------------------------------
 
-def after_costs(s, model, ticks, candles, market_orders=False):
-    """The forward record again, with costs and the trade-through rule. Returns None when no coin has a cost yet."""
+def after_costs(s, model, ticks, candles, market_orders=False, per_trade=False):
+    """The forward record again, with costs and the trade-through rule. Returns None when no coin has a cost yet.
+    per_trade: also "_adj", [(close time in ms, what costs and the rule changed that trade's result by, typical costs)],
+    for the after-costs equity curve (2026-12-06; not published as such)."""
     trades = s.get("trades") or []
     start = float(s.get("starting_balance") or 1000.0)
     if not model:
         return None
     win = 2 * tf_ms(s.get("timeframe") or "5m")
     out = {"dropped_entries": 0, "moved_exits": 0, "unchecked_fills": 0, "uncosted_fills": 0}
-    totals = {"typical": 0.0, "stressed": 0.0}
+    totals = {"typical": 0.0, "stressed": 0.0}; adj = []
     for t in trades:
         pair = t["pair"]; short = bool(t.get("is_short"))
         fills = sorted((o for o in t.get("orders") or [] if o.get("order_filled_timestamp")), key=lambda o: o["order_filled_timestamp"])
@@ -251,7 +253,9 @@ def after_costs(s, model, ticks, candles, market_orders=False):
             shift += amt * (px - p) if o["ft_order_side"] == "sell" else amt * (p - px)
             out["moved_exits"] += 1
         if drop:
-            out["dropped_entries"] += 1; continue
+            out["dropped_entries"] += 1
+            if per_trade and t.get("close_timestamp"): adj.append((int(t["close_timestamp"]), -float(t.get("profit_abs") or 0.0)))
+            continue
         for level in totals:
             cost = 0.0
             for o, limit in zip(fills, kinds):
@@ -263,9 +267,11 @@ def after_costs(s, model, ticks, candles, market_orders=False):
                     continue
                 cost += notional * bps / 1e4
             totals[level] += float(t.get("profit_abs") or 0.0) + shift - cost
+            if per_trade and level == "typical" and t.get("close_timestamp"): adj.append((int(t["close_timestamp"]), shift - cost))
     out["profit_total"] = round(totals["typical"] / start, 6)
     out["profit_total_stressed"] = round(totals["stressed"] / start, 6)
     out["trades"] = len(trades) - out["dropped_entries"]
+    if per_trade: out["_adj"] = adj
     return out
 
 
@@ -285,6 +291,24 @@ def basket_hourly(candles, pairs, hours):
         rets.append(r)
     if not rets: return None
     return np.nanmean(np.vstack(rets), axis=0)
+
+
+def holding_series(s, candles, pairs):
+    """(hour ends in ms, what $1 held in the coins with the strategy's own exposure was worth at each). None if it cannot
+    be worked out. The curve behind matched_holding()."""
+    import numpy as np
+    h0 = -(-int(s["backtest_start_ts"]) // 3600000) * 3600000
+    n = (int(s["backtest_end_ts"]) - h0) // 3600000
+    if n < 2: return None
+    hours = h0 + 3600000 * np.arange(1, n + 1, dtype="int64")
+    f = np.zeros(n); start = float(s.get("starting_balance") or 1000.0)
+    for t in s.get("trades") or []:
+        k0 = max(0, (int(t["open_timestamp"]) - h0) // 3600000); k1 = min(n, -(-(int(t["close_timestamp"]) - h0) // 3600000))
+        if k1 <= k0: continue
+        f[k0:k1] += float(t.get("max_stake_amount") or t.get("stake_amount") or 0.0) * float(t.get("leverage") or 1.0) / start
+    r = basket_hourly(candles, pairs, hours)
+    if r is None: return None
+    return hours, np.cumprod(1 + np.clip(f * np.nan_to_num(r), -1, None))
 
 
 def matched_holding(s, candles, pairs):
