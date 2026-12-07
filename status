@@ -1,0 +1,12 @@
+#!/bin/bash
+# Run on the OLD server:  ssh root@95.179.168.59 "curl -sL raw.githubusercontent.com/intoApex/tas-workers/move-fix/status | bash"
+# How far the move has got, seen from the old server (the new one can't always be reached from Pakistan... or from anywhere).
+NEW=77.216.213.135
+echo "old server stopped by the move:  $([ -f /root/tas-moved/STOPPED ] && echo yes || echo no)"
+echo "one-time key still here:         $(grep -c tas-move- /root/.ssh/authorized_keys)  (0 = the move finished its last step)"
+echo "containers running here:         $(docker ps --format '{{.Names}}' | tr '\n' ' ')"
+for p in 22 80 443 8999; do
+  if timeout 5 bash -c "</dev/tcp/$NEW/$p" 2>/dev/null; then echo "new server port $p:            open"; else echo "new server port $p:            no answer"; fi
+done
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --resolve "workers.tradingagentstack.com:443:$NEW" https://workers.tradingagentstack.com/strategy-lab/status.json)
+echo "new server serves the workers site: HTTP $code  (200 = Caddy is up there with the site's certificate and files)"
