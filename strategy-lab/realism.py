@@ -351,7 +351,8 @@ def twins(name, s, candles, n=TWINS, day=None):
 # ---- 4b. luck adjustment -------------------------------------------------------------------------------------------
 
 def daily_stats(hours, eq):
-    """Sharpe ratio of daily returns (not annualised), skewness, kurtosis (normal = 3) and the number of days."""
+    """Sharpe ratio of daily returns (not annualised), skewness, kurtosis (normal = 3), the number of days and the daily
+    returns themselves (for the luck bar's common window and its duplicate check; not published)."""
     import numpy as np
     d = eq[::24]
     if len(d) < 11: return None
@@ -359,25 +360,69 @@ def daily_stats(hours, eq):
     sd = float(r.std(ddof=1))
     if not sd > 0: return None
     mu = float(r.mean()); z = (r - mu) / r.std(ddof=0)
-    return {"sr": mu / sd, "skew": float((z ** 3).mean()), "kurt": float((z ** 4).mean()), "days": int(len(r))}
+    return {"sr": mu / sd, "skew": float((z ** 3).mean()), "kurt": float((z ** 4).mean()), "days": int(len(r)), "r": [float(x) for x in r]}
+
+
+# The luck bar (2026-12-06). Bailey and Lopez de Prado's deflated Sharpe ratio asks how likely a strategy's Sharpe ratio is
+# above the best one luck alone would give among all the strategies tried. That best-by-luck bar is the spread of the
+# tried strategies' Sharpe ratios times the expected maximum of that many draws. Until Dec 6 the spread was the plain
+# variance over every strategy, and the bar came out at 1.77 then 1.21 a day, above every strategy on the board (best 0.46),
+# because steady losers such as fee-burning scalpers (UziChan2 at -4.63) widened it, and clones of one strategy counted
+# as separate tries. Now:
+#  - the spread is measured on the same last days for every strategy (the shortest record of at least LUCK_MIN_DAYS);
+#  - it is the spread of the upper half (75th percentile minus the median, / 0.6745): luck is about the best results, and
+#    a tail of steady losers below the median cannot widen it;
+#  - it is never below the noise a Sharpe ratio measured on that many days has anyway (1 / sqrt(days - 1));
+#  - strategies whose daily returns move together (correlation of at least LUCK_SAME) count as one try.
+LUCK_MIN_DAYS = 20   # a shorter record is counted as tried, but is too noisy to measure the spread with
+LUCK_SAME = 0.98     # daily-return correlation at which two strategies are the same try (a clone, a leverage variant)
+
+
+def _expected_max(n):
+    from statistics import NormalDist
+    nd = NormalDist(); g = 0.5772156649
+    return (1 - g) * nd.inv_cdf(1 - 1 / n) + g * nd.inv_cdf(1 - 1 / (n * math.e))
+
+
+def luck_bar(stats):
+    """(the best daily Sharpe ratio expected by luck among the strategies tried, how it was worked out). None if fewer
+    than two strategies have records long enough."""
+    import numpy as np
+    long = {k: v for k, v in stats.items() if v.get("days", 0) >= LUCK_MIN_DAYS and v.get("r")}
+    if len(long) < 2: return None, {"strategies_tried": len(stats)}
+    W = min(len(v["r"]) for v in long.values())
+    names = sorted(long); R = np.array([long[k]["r"][-W:] for k in names])
+    sd = R.std(axis=1, ddof=1); keep = sd > 0
+    names = [n for n, k in zip(names, keep) if k]; R = R[keep]; sr = R.mean(axis=1) / R.std(axis=1, ddof=1)
+    # one try per group of strategies whose returns move together: greedy, longest-known names first
+    C = np.corrcoef(R) if len(R) > 1 else np.ones((1, 1)); C = np.nan_to_num(C)
+    rep = []
+    for i in range(len(names)):
+        if not any(C[i, j] >= LUCK_SAME for j in rep): rep.append(i)
+    q2, q3 = np.percentile(sr[rep], [50, 75]); upper = float((q3 - q2) / 0.6745)
+    noise = 1 / math.sqrt(W - 1); spread = max(upper, noise)
+    distinct = len(rep) + (len(stats) - len(long)) + int((~keep).sum())  # short records count as tries of their own
+    bar = spread * _expected_max(max(distinct, 2))
+    return bar, {"strategies_tried": len(stats), "distinct_tries": distinct, "window_days": W, "spread": round(spread, 5),
+                 "spread_from": "upper half" if upper >= noise else "noise floor", "upper_half_spread": round(upper, 5),
+                 "noise_floor": round(noise, 5)}
 
 
 def deflated_sharpe(stats):
     """({name: probability that its Sharpe ratio is above the best one expected by luck among all tried}, that best
-    Sharpe ratio expected by luck, the number of strategies tried)."""
+    Sharpe ratio expected by luck, the number of strategies tried, how the bar was worked out)."""
     from statistics import NormalDist
-    nd = NormalDist(); srs = [v["sr"] for v in stats.values()]
-    N = len(srs)
-    if N < 2: return {}, None, N
-    var = statistics.pvariance(srs); g = 0.5772156649
-    sr0 = math.sqrt(var) * ((1 - g) * nd.inv_cdf(1 - 1 / N) + g * nd.inv_cdf(1 - 1 / (N * math.e)))
+    nd = NormalDist(); N = len(stats)
+    if N < 2: return {}, None, N, {}
+    sr0, info = luck_bar(stats)
+    if sr0 is None: return {}, None, N, info
     out = {}
     for k, v in stats.items():
         sr, T = v["sr"], v["days"]
         den = 1 - v["skew"] * sr + (v["kurt"] - 1) / 4 * sr * sr
         if den <= 0 or T < 2: continue
         out[k] = round(nd.cdf((sr - sr0) * math.sqrt(T - 1) / math.sqrt(den)), 4)
-    return out, round(sr0, 5), N
+    return out, round(sr0, 5), N, info
 
 
 # ---- 5. stages -----------------------------------------------------------------------------------------------------
