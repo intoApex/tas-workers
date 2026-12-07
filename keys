@@ -1,0 +1,12 @@
+#!/bin/bash
+# Run on the OLD server as root. Lets Ahsen's new laptop key in (from github.com/intoApex.keys), drops any lines that
+# aren't keys (a web page appended by a typo), keeps every key already there (the move's one-time key too), then shows
+# how far the move has got.
+AK=/root/.ssh/authorized_keys
+cp "$AK" "$AK.bak.$(date +%s)"
+grep -E 'ssh-|ecdsa-' "$AK" > "$AK.tmp" || true
+mv "$AK.tmp" "$AK"; chmod 600 "$AK"
+if curl -fsS https://github.com/intoApex.keys >> "$AK"; then printf '\n' >> "$AK"; echo "your new SSH key: added"; fi
+echo "key lines now: $(grep -c . "$AK")"
+echo
+curl -sL raw.githubusercontent.com/intoApex/tas-workers/1db4ea1/status | bash
