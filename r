@@ -9,7 +9,7 @@ mkdir -p /root/.ssh && chmod 700 /root/.ssh
 rm -rf /root/pubk && mkdir -p /root/pubk && cp "$KEY.pub" /root/pubk/k
 pkill -f "http.server 8999" 2>/dev/null; pkill -f "bash /root/move.sh" 2>/dev/null
 setsid timeout 3600 python3 -m http.server 8999 --directory /root/pubk >/dev/null 2>&1 < /dev/null &
-curl -fsSL https://raw.githubusercontent.com/intoApex/tas-workers/move-fix/server/move.sh -o /root/move.sh || { echo "could not download move.sh"; exit 1; }
+curl -fsSL https://raw.githubusercontent.com/intoApex/tas-workers/ec8557d/server/move.sh -o /root/move.sh || { echo "could not download move.sh"; exit 1; }
 setsid nohup bash /root/move.sh "$OLD" > /root/move.log 2>&1 < /dev/null &
 sleep 2
 echo "move started in the background. Check it any time with:  tail -5 /root/move.log"
