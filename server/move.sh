@@ -78,7 +78,10 @@ if ! id tas >/dev/null 2>&1; then
   useradd -m -u "$OLD_UID" -g "$OLD_GID" -s /bin/bash tas
 fi
 usermod -aG docker tas
-REPO=$("${SSH[@]}" "grep -ohE '/[A-Za-z0-9_./-]*tas-workers' /usr/local/bin/tas-deploy 2>/dev/null | head -1" || true)
+# the repo checkout tas-deploy uses: the first path it names that is a git checkout there (2026-12-08: the first match used
+# to be "//github.com/intoApex/tas-workers", from the clone URL in that script, which stopped the copy)
+REPO=$("${SSH[@]}" 'for d in $(grep -ohE "/[A-Za-z0-9_./-]*tas-workers" /usr/local/bin/tas-deploy 2>/dev/null) /opt/tas-workers /home/tas/tas-workers /root/tas-workers /srv/tas-workers; do [ -d "$d/.git" ] && { echo "$d"; break; }; done' || true)
+echo "repo checkout on the old server: ${REPO:-none found (the deploy will fetch it)}"
 copy() {  # copy() [--delete]: the whole set, from the old server
   local extra=("$@")
   rs "${extra[@]}" "root@$OLD:/srv/tas/" /srv/tas/
