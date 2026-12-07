@@ -399,6 +399,10 @@ def stage(r, phases=None):
     if trades < want: need.append(f"{want} trades ({trades} so far)")
     if r.get("lookahead_bias") is not False: need.append("a clean lookahead check" if r.get("lookahead_bias") is None else "no lookahead bias (it failed the check)")
     if r.get("recursive_ok") is not True: need.append("a clean warm-up check" if r.get("recursive_ok") is None else "indicators that do not change with more warm-up history (it failed the check)")
+    elif (r.get("recursive_detail") or {}).get("declared_startup") == 0 and (lv.get("timeframe") or (r.get("backtest") or {}).get("timeframe")) in ("1h", "4h", "1d"):
+        # 2026-12-06: a file that declares no warm-up candles is checked as if it asked for 199. On 1m to 30m that is a day
+        # or two of a record; on 1h and slower it is 8 days or more, during which its forward record ran without them.
+        need.append("warm-up candles in its own file (it declares none, so on 1h and slower the start of its record ran before its indicators had settled)")
     if ac.get("profit_total_stressed") is None: need.append("a result after stressed costs (the cost model is still collecting samples)")
     elif ac["profit_total_stressed"] <= 0: need.append("to be up after stressed costs")
     if mh.get("holding_matched") is None or ac.get("profit_total_stressed") is None: need.append("a comparison with holding for the same time in market")
