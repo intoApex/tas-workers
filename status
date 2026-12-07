@@ -10,3 +10,7 @@ for p in 22 80 443 8999; do
 done
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --resolve "workers.tradingagentstack.com:443:$NEW" https://workers.tradingagentstack.com/strategy-lab/status.json)
 echo "new server serves the workers site: HTTP $code  (200 = Caddy is up there with the site's certificate and files)"
+echo "copy running now (rsync from the new server): $(pgrep -fc 'rsync --server --sender')"
+echo "connections from the new server:  $(ss -tn 2>/dev/null | grep -c "$NEW")"
+echo "size to copy: $(du -sh /srv/tas 2>/dev/null | cut -f1) in /srv/tas, $(du -sh /home/tas 2>/dev/null | cut -f1) in /home/tas"
+pgrep -af 'rsync --server --sender' | sed 's/^/  rsync: /' | cut -c1-160 | head -3
