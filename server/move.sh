@@ -56,7 +56,9 @@ if ! "${SSH[@]}" true 2>/dev/null; then
   echo
   echo "Open a second window, log in to the OLD server (ssh root@$OLD) and paste this one line:"
   echo
-  echo "  echo '$(cat "$KEY.pub")' >> /root/.ssh/authorized_keys"
+  echo "  printf '\\n%s\\n' '$(cat "$KEY.pub")' >> /root/.ssh/authorized_keys"
+  # printf starts a new line: if that file's last line has no line break (GitHub's /<user>.keys has none), a plain echo
+  # would glue the key onto it and break both (2026-12-07)
   echo
   echo "Waiting for it (up to 30 minutes)..."
   for _ in $(seq 1 360); do "${SSH[@]}" true 2>/dev/null && break; sleep 5; done
