@@ -106,5 +106,15 @@ check("deploy.sh runs dispatch/data_tracks.py", "python3 dispatch/data_tracks.py
 comp = open(os.path.join(REPO, "compose.yaml")).read()
 check("no service mounts /etc/tas or the token", "/etc/tas" not in comp and "dispatch" not in comp)
 
+# ---- a spot run that finishes after the leverage board (2026-12-08: spot ended 08:18 UTC, after the 07:00 cut-off) ----
+now8 = dt.datetime(2026, 12, 8, 8, 30, tzinfo=dt.timezone.utc)
+F8, S7, S8late, S8early = "2026-12-08T04:50:37Z", "2026-12-07T03:36:13Z", "2026-12-08T08:18:45Z", "2026-12-08T03:35:00Z"
+check("after 07:00 it sends without the spot lab", m.decide(now8, F8, S7, {})[0] == "send")
+check("a late spot run sends once more, keyed on the spot timestamp", m.decide(now8, F8, S8late, {"lab_at": F8, "status": "sent"})[0] == "send"
+      and m.run_key(now8, F8, S8late) == S8late)
+check("and only once", m.decide(now8, F8, S8late, {"lab_at": S8late, "status": "sent"})[0] == "wait")
+check("on a normal day (spot first) it stays one dispatch per leverage run", m.run_key(now8, F8, S8early) == F8
+      and m.decide(now8, F8, S8early, {"lab_at": F8, "status": "sent"})[0] == "wait")
+
 print("FAILURES:", 0 if ok else "see above")
 sys.exit(0 if ok else 1)

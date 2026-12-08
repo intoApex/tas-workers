@@ -36,7 +36,7 @@ services:
       # (about 80 minutes) is done before the leverage board starts at 04:00, and is still stamped with today's date.
       LAB_RUN_HOUR: "2"
       PYTHONUSERBASE: /home/ftuser/.local
-      LAB_LOOKAHEAD_PER_DAY: "12"
+      LAB_LOOKAHEAD_PER_DAY: "0"  # 2026-12-08: all lookahead checks run between runs, 3 at a time; on 45-85 days of 20 coins, 12 in-run checks pushed the Dec 8 run from 03:35 to 08:18 UTC
       LAB_CHECK_WORKERS: "3"  # lookahead and warm-up checks run 3 at a time between daily runs (2026-12-06, the 6-core server)
       LAB_CODE_REV: "10"  # bump to run at once with new code. Since 2026-11-12 the lab loads new code by itself between runs; the bump is only for "run now"
     # 6 cores and 12 GB since the move to Contabo (2026-12-06; was 1.5 cores and 2 GB on the 2-core, 4 GB Vultr server).
@@ -64,7 +64,7 @@ services:
       LAB_MODE: futures
       LAB_RUN_HOUR: "4"  # 04:00 UTC since 2026-11-11 (was 21:00). When it finishes, deploy.sh starts the site's "Data tracks" (2026-11-23)
       PYTHONUSERBASE: /home/ftuser/.local
-      LAB_LOOKAHEAD_PER_DAY: "6"
+      LAB_LOOKAHEAD_PER_DAY: "0"  # checks between runs only (2026-12-08)
       LAB_CHECK_WORKERS: "2"
       LAB_CODE_REV: "2"  # bump to run at once with new code (new code alone is loaded by the lab itself between runs)
     mem_limit: 3g  # was 1500m and 1 core on the 4 GB server (2026-12-06)
