@@ -59,18 +59,29 @@ def save(path, obj):
     os.replace(tmp, path)
 
 
+def run_key(now, fut_at, spot_at):
+    """The lab timestamp a dispatch is for: the leverage board's run, or the spot lab's when that finished later today
+    (2026-12-08: the spot run ended at 08:18 UTC, after the 07:00 cut-off, and the site kept the day-old spot board until
+    the next morning). The site's gate skips a timestamp it has already processed today, so a later one starts a new run."""
+    today = now.strftime("%Y-%m-%d")
+    return spot_at if spot_at.startswith(today) and spot_at > fut_at else fut_at
+
+
 def decide(now, fut_at, spot_at, state):
     """('send', why) or ('wait', why). Pure: no files, no network."""
     today = now.strftime("%Y-%m-%d")
     if not fut_at.startswith(today):
         return "wait", "the leverage board has no run from today yet"
-    if state.get("lab_at") == fut_at:
+    key = run_key(now, fut_at, spot_at)
+    if state.get("lab_at") == key:
         if state.get("status") == "sent":
             return "wait", "already asked for this run"
         if int(state.get("tries") or 0) >= MAX_TRIES:
             return "wait", f"gave up after {MAX_TRIES} tries; the site's schedule covers today"
     if not spot_at.startswith(today) and now.hour < SPOT_WAIT_UNTIL_UTC:
         return "wait", "waiting for the spot lab to finish today"
+    if key != fut_at:
+        return "send", "the spot lab finished after the leverage board"
     return "send", "the leverage board finished" + ("" if spot_at.startswith(today) else "; the spot lab has not, sent anyway")
 
 
@@ -116,19 +127,20 @@ def main(now=None, opener=urllib.request.urlopen):
     what, why = decide(now, fut_at, spot_at, state)
     if what != "send":
         return 0
+    key = run_key(now, fut_at, spot_at)
     token, problem = read_token(TOKEN_FILE)
     if not token:
-        if state.get("lab_at") != fut_at or state.get("status") != "no token" or state.get("note") != problem:
-            print(f"{now:%FT%TZ} {fut_at}: {problem}; not asked")  # once per lab run and problem, not every 10 minutes
-            save(STATE, {"lab_at": fut_at, "status": "no token", "tries": 0, "at": f"{now:%FT%TZ}", "note": problem})
+        if state.get("lab_at") != key or state.get("status") != "no token" or state.get("note") != problem:
+            print(f"{now:%FT%TZ} {key}: {problem}; not asked")  # once per lab run and problem, not every 10 minutes
+            save(STATE, {"lab_at": key, "status": "no token", "tries": 0, "at": f"{now:%FT%TZ}", "note": problem})
         return 0
-    tries = (int(state.get("tries") or 0) if state.get("lab_at") == fut_at else 0) + 1
-    ok, note = dispatch(token, fut_at, opener)
-    rec = {"lab_at": fut_at, "spot_at": spot_at, "status": "sent" if ok else "failed", "tries": tries, "at": f"{now:%FT%TZ}",
+    tries = (int(state.get("tries") or 0) if state.get("lab_at") == key else 0) + 1
+    ok, note = dispatch(token, key, opener)
+    rec = {"lab_at": key, "futures_at": fut_at, "spot_at": spot_at, "status": "sent" if ok else "failed", "tries": tries, "at": f"{now:%FT%TZ}",
            "note": note, "why": why, "workflow": f"{REPO} {WORKFLOW} on main"}
     save(STATE, rec)
     save(STATUS, rec)
-    print(f"{now:%FT%TZ} {fut_at}: {'asked GitHub to start Data tracks' if ok else 'request failed'} ({note}; try {tries}; {why})")
+    print(f"{now:%FT%TZ} {key}: {'asked GitHub to start Data tracks' if ok else 'request failed'} ({note}; try {tries}; {why})")
     return 0
 
 
