@@ -117,6 +117,7 @@ services:
       - /srv/tas/public/hl-recorder:/public/hl-recorder
     environment:
       PYTHONUSERBASE: /home/ftuser/.local
+      HL_CODE_REV: "2"  # changing the service makes deploy.sh recreate it once; since rev 2 it restarts itself on new code
     mem_limit: 768m
     cpus: 0.5
     logging:

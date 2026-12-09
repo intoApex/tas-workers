@@ -352,6 +352,7 @@ def main():
     log("collector on", PORT, "| copies:", ", ".join(runs) or "-", "| waiting for 00:00 UTC:", ", ".join(waits) or "-", "| refused:", refused or "-")
     publish()
     checked = time.time()
+    code_at = os.path.getmtime(os.path.abspath(__file__))
     while True:
         t = time.time()
         for n, d in runs.items():
@@ -385,6 +386,10 @@ def main():
                 log("the lab's picks changed:", names, "->", want, "| restarting")
                 stop_all()
                 raise SystemExit(0)  # compose restarts the service (restart: unless-stopped)
+            if os.path.getmtime(os.path.abspath(__file__)) > code_at:  # deploy.sh does not restart a service whose code changed
+                log("new hub code on disk: restarting")
+                stop_all()
+                raise SystemExit(0)
         time.sleep(15)
 
 

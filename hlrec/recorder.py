@@ -8,8 +8,9 @@ these markets has to be kept as it happens. This keeps it, so the lab can replay
   - Markets: the most-traded crypto perps (CRYPTO_TOP) and the most-traded markets of the stock dex (STOCK_DEX, STOCK_TOP),
     by 24-hour volume, chosen through CCXT, the library Freqtrade uses, so the names match what Freqtrade will read.
     A market once chosen stays on the list while it is listed, so its record has no holes.
-  - Candles: Freqtrade's own download-data, every DOWNLOAD_EVERY seconds, into this service's user_data in Freqtrade's
-    format (futures candles, with mark prices and funding rates), 1m to 1d.
+  - Candles: Freqtrade's own download (ftdl.py: `freqtrade download-data` refuses Hyperliquid, so it runs the same code with
+    one flag set), every DOWNLOAD_EVERY seconds, into this service's user_data in Freqtrade's format (futures candles,
+    with mark prices and funding rates), 1m to 1d, asking only for the window Hyperliquid still serves.
   - Order books: every SAMPLE_EVERY seconds, the cost of crossing each market's book for orders of several sizes, in the
     same rows as the lab's Binance samples (strategy-lab/realism.py), for a cost model on Hyperliquid.
 
@@ -30,7 +31,6 @@ STOCK_TOP = int(os.environ.get("HL_STOCK_TOP", "15"))
 TFS = ["1m", "5m", "15m", "1h", "4h", "1d"]
 DOWNLOAD_EVERY = 12 * 3600   # 1-minute candles reach back about 3.5 days on Hyperliquid: twice a day leaves no holes
 SAMPLE_EVERY = 900
-FIRST_DAYS = 400             # the first download asks for this much; Hyperliquid answers with what it still has
 UA = {"User-Agent": "tradingagentstack.com hl recorder (+https://tradingagentstack.com/methodology/)", "Content-Type": "application/json"}
 
 
@@ -125,20 +125,27 @@ def groups(chosen):
 
 # ---------- candles and books ----------
 
-def download(chosen, first):
-    """Freqtrade's download-data for every group. Returns {quote: "ok" | the end of what went wrong}."""
+def download(chosen, first=False):
+    """Freqtrade's download for every group and timeframe, through ftdl.py: `freqtrade download-data` itself refuses
+    Hyperliquid, whose API keeps only recent candles (found on the first run, 2026-12-09). Returns {quote: {timeframe:
+    "ok" | the end of what went wrong}}."""
     out = {}
+    here = os.path.dirname(os.path.abspath(__file__))
     for quote, (pairs, dexes) in groups(chosen).items():
         cfg = os.path.join(UD, f"recorder-{quote}.json")
         save_json(cfg, config_for(pairs, quote, dexes))
-        args = ["freqtrade", "download-data", "-c", cfg, "--userdir", UD, "--timeframes", *TFS,
-                "--days", str(FIRST_DAYS if first else 4)]
-        try:
-            p = subprocess.run(args, capture_output=True, text=True, timeout=3 * 3600)
-            text = (p.stdout or "") + (p.stderr or "")
-            out[quote] = "ok" if p.returncode == 0 else ("exit %d: " % p.returncode) + text.strip()[-300:]
-        except subprocess.TimeoutExpired:
-            out[quote] = "did not finish in 3 hours"
+        res = out.setdefault(quote, {})
+        for tf in TFS:
+            try:
+                p = subprocess.run([sys.executable, os.path.join(here, "ftdl.py"), cfg, UD, tf], capture_output=True, text=True, timeout=3600)
+                last = ((p.stdout or "").strip().splitlines() or [""])[-1]
+                try:
+                    ans = json.loads(last)
+                    res[tf] = "ok" if ans.get("ok") else str(ans.get("error"))[-300:]
+                except ValueError:
+                    res[tf] = ("exit %d: " % p.returncode) + ((p.stdout or "") + (p.stderr or "")).strip()[-300:]
+            except subprocess.TimeoutExpired:
+                res[tf] = "did not finish in an hour"
     return out
 
 
@@ -188,8 +195,15 @@ def last_candles(chosen):
     return out
 
 
+def code_mtime():
+    """The newest change to this service's own code (the server pulls the repo every 10 minutes into a read-only mount)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return max(os.path.getmtime(os.path.join(here, f)) for f in ("recorder.py", "ftdl.py") if os.path.exists(os.path.join(here, f)))
+
+
 def main():
     import ccxt
+    started_code = code_mtime()
     state = load_json(os.path.join(UD, "recorder-state.json"), {}) or {}
     last_dl, last_sample, last_pick = 0.0, 0.0, 0.0
     chosen = state.get("markets") or []
@@ -209,11 +223,8 @@ def main():
             state["last_sample"] = {"at": dt.datetime.now(dt.timezone.utc).isoformat(), "books": sample(chosen)}
         if chosen and t - last_dl >= DOWNLOAD_EVERY:
             last_dl = t
-            first = not state.get("downloaded")
-            res = download(chosen, first)
+            res = download(chosen)
             state["last_download"] = {"at": dt.datetime.now(dt.timezone.utc).isoformat(), "result": res}
-            if all(v == "ok" for v in res.values()):
-                state["downloaded"] = True
             log("download:", res)
         save_json(os.path.join(UD, "recorder-state.json"), state)
         try:
@@ -226,6 +237,8 @@ def main():
                 "candles": last_candles(chosen)})
         except Exception as e:
             log("status not written:", repr(e)[:160])
+        if code_mtime() > started_code:  # deploy.sh does not restart a service whose code changed: it restarts itself
+            log("new code on disk: restarting"); raise SystemExit(0)
         time.sleep(60)
 
 
