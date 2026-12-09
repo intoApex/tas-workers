@@ -429,7 +429,7 @@ def backtest(name, start, tf=None, market=False, end=None, keep=False, detail=No
                    + (["--backtest-directory", bdir] if bdir else []), timeout)
     if detail and code != 124 and "Detail timeframe must be smaller" in (out or ""):
         # it runs on candles as fine as the detail: run it as it is, and remember why it was not settled minute by minute
-        return dict(backtest(name, start, tf, market, end, keep, None, bdir, timeout), detail_note="runs on 1-minute candles already")
+        return dict(backtest(name, start, tf, market, end, keep, None, bdir, timeout), detail_note="it runs on 1-minute candles already")
     if code == 124: return {"status": "timeout", "error": f"did not finish in {timeout} seconds"}
     if code < 0: return {"status": "killed", "error": "stopped by the system, most likely for using too much memory"}
     why = refusal(out)
@@ -818,16 +818,16 @@ def detail_plan(meta, prev):
     if not DETAIL_TF: return None, None, None
     if meta.get("detail_off"): return None, meta["detail_off"], None
     if meta.get("strikes"):  # it did not finish under the lab's limits last time: no slower run on top
-        return None, "did not finish under the lab's limits on its last run, so it is replayed candle by candle", None
+        return None, "it did not finish under the lab's limits on its last run", None
     tf = (prev.get("live") or {}).get("timeframe") or (prev.get("backtest") or {}).get("timeframe")
     try:
-        if tf and realism.tf_ms(tf) <= realism.tf_ms(DETAIL_TF): return None, "runs on 1-minute candles already", None
+        if tf and realism.tf_ms(tf) <= realism.tf_ms(DETAIL_TF): return None, "it runs on 1-minute candles already", None
     except (ValueError, KeyError):
         pass
     try: src = open(os.path.join(UD, "strategies", meta.get("file") or "_"), encoding="utf-8", errors="replace").read()
     except OSError: src = ""
     if ADJUSTS.search(src):
-        return None, "adds to its positions (a grid or DCA bot), so it is replayed candle by candle: minute by minute is too slow for it", None
+        return None, "it adds to its positions (a grid or DCA bot), and minute by minute is too slow for those", None
     secs = int(prev.get("seconds") or 0)  # a new strategy has no last run: it gets the lab's whole time limit
     return DETAIL_TF, None, (min(BT_TIMEOUT, max(DETAIL_MIN_BUDGET, DETAIL_BUDGET_X * secs)) if secs else BT_TIMEOUT)
 
@@ -985,7 +985,7 @@ def engine_counts(results):
     why = {}
     for r in ok:
         if not r.get("detail"):
-            k = (r.get("detail_note") or "not replayed minute by minute").split(" (")[0].split(",")[0]
+            k = (r.get("detail_note") or "not replayed minute by minute").removeprefix("it ").split(" (")[0].split(",")[0]
             why[k] = why.get(k, 0) + 1
     gaps = sorted(r["live_copy"]["gap_points"] for r in results if (r.get("live_copy") or {}).get("gap_points") is not None)
     return {"records": len(ok), "minute_by_minute": sum(bool(r.get("detail")) for r in ok), "candle_by_candle": why,
@@ -1076,7 +1076,7 @@ def run_once():
                     if x.get("status") != "timeout":
                         if x.get("detail_note"): why_not, det = x["detail_note"], None
                         return x
-                    meta["detail_off"] = f"too slow minute by minute (stopped after {budget} seconds on {today}), so it is replayed candle by candle"
+                    meta["detail_off"] = f"minute by minute was too slow for it (stopped after {budget} seconds on {today})"
                     why_not, det = meta["detail_off"], None
                     log("minute by minute too slow:", n, budget, "s")
                 return backtest(n, start, market=bool(meta.get("market_orders")), keep=keep, bdir=bdir)

@@ -111,7 +111,7 @@ check("a minute-by-minute run asks Freqtrade for 1-minute detail and its own res
 check("the result says it was replayed minute by minute", r.get("detail") == "1m", r)
 r, calls, _ = run([(2, "OperationalException: Detail timeframe must be smaller than strategy timeframe."), (0, "done")], OK, detail="1m")
 check("a 1-minute strategy is run again without detail, and says why", len(calls) == 2 and "--timeframe-detail" not in calls[1]
-      and r.get("detail") is None and r.get("detail_note") == "runs on 1-minute candles already", r)
+      and r.get("detail") is None and r.get("detail_note") == "it runs on 1-minute candles already", r)
 r, calls, _ = run([(0, "done")], OK)
 check("no detail asked: none given (the AI league keeps its method)", "--timeframe-detail" not in calls[0] and r.get("detail") is None)
 d2 = tempfile.mkdtemp(); lab.UD = d2; os.makedirs(os.path.join(d2, "strategies"))
@@ -124,7 +124,7 @@ check("a new strategy (no last run) gets the lab's whole time limit", lab.detail
 check("a quick one gets at least the minimum", lab.detail_plan({"file": "plain.py"}, {"seconds": 5})[2] == lab.DETAIL_MIN_BUDGET)
 check("a slow one is capped at the lab's time limit", lab.detail_plan({"file": "plain.py"}, {"seconds": 500})[2] == 900)
 check("a DCA or grid bot is replayed candle by candle, and says why", lab.detail_plan({"file": "dca.py"}, {})[0] is None and "adds to its positions" in lab.detail_plan({"file": "dca.py"}, {})[1])
-check("a 1-minute strategy: candle by candle", lab.detail_plan({"file": "plain.py"}, {"live": {"timeframe": "1m"}})[:2] == (None, "runs on 1-minute candles already"))
+check("a 1-minute strategy: candle by candle", lab.detail_plan({"file": "plain.py"}, {"live": {"timeframe": "1m"}})[:2] == (None, "it runs on 1-minute candles already"))
 check("one found too slow before stays candle by candle", lab.detail_plan({"file": "plain.py", "detail_off": "too slow"}, {})[:2] == (None, "too slow"))
 check("one that did not finish last time gets no slower run on top", lab.detail_plan({"file": "plain.py", "strikes": 1}, {})[0] is None)
 lab.DETAIL_TF = ""
