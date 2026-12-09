@@ -36,6 +36,12 @@ def max_dd(eq):
         if peak and peak > 0: dd = min(dd, e / peak - 1)
     return dd
 
+def drop_now(eq):
+    """How far below its high the equity is on the last day (0 at a new high, -0.2 for 20% below)."""
+    if not eq: return None
+    peak = max(eq)
+    return eq[-1] / peak - 1 if peak > 0 else None
+
 def window_return(rs, eq, days):
     if not rs: return None
     cutoff = rs[-1][0] - days * 86400000
@@ -74,6 +80,8 @@ def main():
             "copier_pnl_usdt": f(st.get("curCopyTraderPnl")),
             "win_days": int(f(st.get("profitDays")) or 0), "loss_days": int(f(st.get("lossDays")) or 0),
             "return_30d": window_return(rs, eq, 30), "return_90d": window_return(rs, eq, 90),
+            # 2026-12-09: 6-month and 1-year windows for the site's period picker, and the current fall from the high for Proven
+            "return_180d": window_return(rs, eq, 180), "return_360d": window_return(rs, eq, 360), "drop_now": drop_now(eq),
             "return_history": eq[-1] / (1.0 if cumulative else 1.0) - 1 if eq else None,
             "max_drawdown": max_dd(eq),
             "leverage_median": statistics.median(lev) if lev else None, "leverage_max": max(lev) if lev else None,
