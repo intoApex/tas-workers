@@ -58,4 +58,25 @@ with tempfile.TemporaryDirectory() as t:
     n = rec.sample([{"coin": "xyz:NVDA", "symbol": "XYZ-NVDA/USDC:USDC"}], now=1_796_000_000)
     files = os.listdir(os.path.join(t, "costs"))
     check("samples go to the day's file the lab's cost model reads", n == 1 and files == ["books-2026-11-30.jsonl"], (n, files))
+# ftdl.py: Freqtrade's download with Hyperliquid's "no history" flag lifted, one timeframe at a time
+spec2 = importlib.util.spec_from_file_location("ftdl", os.path.join(REPO, "hlrec", "ftdl.py"))
+ftdl = importlib.util.module_from_spec(spec2); spec2.loader.exec_module(ftdl)
+check("each timeframe asks only for what Hyperliquid keeps (5,000 candles)", ftdl.KEEPS_DAYS["1m"] * 1440 <= 5000 and ftdl.KEEPS_DAYS["1h"] * 24 <= 5000
+      and ftdl.KEEPS_DAYS["4h"] * 6 <= 5000 and ftdl.KEEPS_DAYS["15m"] * 96 <= 5000)
+class FakeEx: _ft_has = {"ohlcv_has_history": False}
+seen = {}
+def fake_setup(args, mode): seen["args"] = args; return {"exchange": {"pair_whitelist": ["BTC/USDC:USDC", "XYZ-NVDA/USDC:USDC"]}, "timeframes": args["timeframes"]}
+def fake_download(config, ex): seen["flag"] = ex._ft_has["ohlcv_has_history"]; seen["pairs"] = config["pairs"]
+try:
+    import freqtrade  # noqa: F401
+    have_ft = True
+except ImportError:
+    have_ft = False
+if have_ft:
+    out = ftdl.run("c.json", "/ud", "1h", setup=fake_setup, load=lambda c: FakeEx(), download=fake_download)
+    check("the download runs with the history flag set, for the config's pairs, in futures", seen["flag"] is True and seen["pairs"] == ["BTC/USDC:USDC", "XYZ-NVDA/USDC:USDC"]
+          and seen["args"]["trading_mode"] == "futures" and seen["args"]["days"] == 208 and out["ok"], (seen, out))
+else:
+    print("skip ftdl with fakes: freqtrade not installed here (it runs in the freqtrade image)")
+
 print("\nALL OK" if ok else "\nFAILED"); sys.exit(0 if ok else 1)
