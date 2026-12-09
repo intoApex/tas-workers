@@ -179,4 +179,15 @@ check("Weinstein: the 30-week average of weekly closes", abs(wk.loc[j, "wk_ma"] 
 e = full[full["enter_long"] == 1]
 check("Weinstein: entries above a rising average", (e["wk_close"] > e["wk_ma"]).all() and (e["wk_rising"] == True).all())  # noqa: E712
 
+# Freqtrade hands strategies candles in milliseconds (datetime64[ms, UTC]); pandas 3 turns ms + timedelta into microseconds,
+# and merge_asof refuses mixed units. The FVG bot failed this way on real data (found 2026-12-09, before its first run).
+ms = lambda d: d.assign(date=d["date"].astype("datetime64[ms, UTC]"))
+FvgMs = load("baselines/tas_ict_fvg.py", "TASIctFvg15m")
+try:
+    out = run(FvgMs, ms(candles("15m", 400, seed=9)), "BTC/USDT",
+              {"1h": ms(candles("1h", 120, seed=10)), "4h": ms(candles("4h", 40, seed=11))})
+    check("FVG runs on millisecond candles, as Freqtrade loads them", "fvg_top" in out and len(out) == 400)
+except Exception as e:
+    check("FVG runs on millisecond candles, as Freqtrade loads them", False, repr(e)[:200])
+
 print("\nALL OK" if ok else "\nFAILED"); sys.exit(0 if ok else 1)
