@@ -1,0 +1,233 @@
+"""TAS Hyperliquid recorder (2026-12-09): Hyperliquid's own candles and order books, kept from now on.
+
+The Strategy Lab replays its bots on Binance. Copying a bot would happen on Hyperliquid, as perps with their own prices,
+fees and funding, and Hyperliquid's builder markets (HIP-3) add stock, index and commodity perps (trade.xyz) that crypto
+traders already trade. Hyperliquid's API only serves its most recent candles (about 5,000 per timeframe), so a record of
+these markets has to be kept as it happens. This keeps it, so the lab can replay bots on Hyperliquid later:
+
+  - Markets: the most-traded crypto perps (CRYPTO_TOP) and the most-traded markets of the stock dex (STOCK_DEX, STOCK_TOP),
+    by 24-hour volume, chosen through CCXT, the library Freqtrade uses, so the names match what Freqtrade will read.
+    A market once chosen stays on the list while it is listed, so its record has no holes.
+  - Candles: Freqtrade's own download-data, every DOWNLOAD_EVERY seconds, into this service's user_data in Freqtrade's
+    format (futures candles, with mark prices and funding rates), 1m to 1d.
+  - Order books: every SAMPLE_EVERY seconds, the cost of crossing each market's book for orders of several sizes, in the
+    same rows as the lab's Binance samples (strategy-lab/realism.py), for a cost model on Hyperliquid.
+
+No keys, public endpoints only. Raw data stays on the server; /public/hl-recorder/status.json says what is kept.
+Tests, no network: python3 tests/test_hl_recorder.py
+"""
+import datetime as dt, json, os, subprocess, sys, time, urllib.request
+
+sys.path.insert(0, os.environ.get("HL_LAB_CODE", "/labcode"))  # strategy-lab/, read-only: realism.book_row
+import realism  # noqa: E402
+
+UD = os.environ.get("HL_DATA_DIR", "/freqtrade/user_data")
+PUB = os.environ.get("HL_PUBLIC_DIR", "/public/hl-recorder")
+API = "https://api.hyperliquid.xyz/info"
+CRYPTO_TOP = int(os.environ.get("HL_CRYPTO_TOP", "20"))
+STOCK_DEX = os.environ.get("HL_STOCK_DEX", "xyz")         # trade.xyz: nearly all HIP-3 volume in 2026
+STOCK_TOP = int(os.environ.get("HL_STOCK_TOP", "15"))
+TFS = ["1m", "5m", "15m", "1h", "4h", "1d"]
+DOWNLOAD_EVERY = 12 * 3600   # 1-minute candles reach back about 3.5 days on Hyperliquid: twice a day leaves no holes
+SAMPLE_EVERY = 900
+FIRST_DAYS = 400             # the first download asks for this much; Hyperliquid answers with what it still has
+UA = {"User-Agent": "tradingagentstack.com hl recorder (+https://tradingagentstack.com/methodology/)", "Content-Type": "application/json"}
+
+
+def log(*a):
+    print(dt.datetime.now(dt.timezone.utc).strftime("%H:%M:%S"), *a, flush=True)
+
+
+def save_json(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, indent=1)
+    os.replace(tmp, path)
+
+
+def load_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def post(body, timeout=15):
+    req = urllib.request.Request(API, data=json.dumps(body).encode(), headers=UA, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+# ---------- which markets ----------
+
+def candidates(markets):
+    """[(kind, dex, coin, symbol, quote, 24h volume)] for every listed perp, from CCXT's market list. Pure."""
+    out = []
+    for m in (markets or {}).values():
+        info = m.get("info") or {}
+        if not m.get("swap") or m.get("active") is False or info.get("isDelisted"):
+            continue
+        coin, dex = info.get("name"), info.get("dex")
+        if not coin or not m.get("symbol"):
+            continue
+        try:
+            vol = float(info.get("dayNtlVlm") or 0)
+        except (TypeError, ValueError):
+            vol = 0.0
+        kind = "stock_dex" if info.get("hip3") else "crypto"
+        out.append((kind, dex if info.get("hip3") else None, coin, m["symbol"], m.get("settle") or m.get("quote"), vol))
+    return out
+
+
+def pick(markets, prev, crypto_top=CRYPTO_TOP, dex=STOCK_DEX, dex_top=STOCK_TOP):
+    """The markets to record: every one recorded before that is still listed, plus the most-traded crypto perps and the
+    most-traded markets of `dex`, up to the two caps. Pure. Each: {"symbol", "coin", "kind", "dex", "quote"}."""
+    rows = candidates(markets)
+    listed = {r[3]: r for r in rows}
+    keep = [p for p in (prev or []) if p.get("symbol") in listed]
+    have = {p["symbol"] for p in keep}
+
+    def add(sel, cap):
+        n = sum(1 for p in keep if p["kind"] == sel[0][0]) if sel else 0
+        for kind, d, coin, sym, quote, _ in sel:
+            if n >= cap:
+                break
+            if sym in have:
+                continue
+            keep.append({"symbol": sym, "coin": coin, "kind": kind, "dex": d, "quote": quote}); have.add(sym); n += 1
+    add(sorted((r for r in rows if r[0] == "crypto"), key=lambda r: -r[5]), crypto_top)
+    add(sorted((r for r in rows if r[0] == "stock_dex" and r[1] == dex), key=lambda r: -r[5]), dex_top)
+    return keep
+
+
+def config_for(pairs, quote, dexes):
+    """A Freqtrade config that only names markets: futures on Hyperliquid, isolated margin (builder markets need it)."""
+    return {"trading_mode": "futures", "margin_mode": "isolated", "stake_currency": quote, "stake_amount": "unlimited",
+            "dry_run": True, "dry_run_wallet": 1000, "max_open_trades": 5, "dataformat_ohlcv": "feather",
+            "entry_pricing": {"price_side": "same"}, "exit_pricing": {"price_side": "same"},
+            "exchange": {"name": "hyperliquid", "key": "", "secret": "", "pair_whitelist": sorted(pairs),
+                         **({"hip3_dexes": sorted(dexes)} if dexes else {})},
+            "pairlists": [{"method": "StaticPairList"}], "bot_name": "tas-hl-recorder"}
+
+
+def groups(chosen):
+    """Chosen markets grouped by settlement currency (one Freqtrade config each): {quote: (pairs, dexes)}."""
+    out = {}
+    for p in chosen:
+        pairs, dexes = out.setdefault(p.get("quote") or "USDC", ([], set()))
+        pairs.append(p["symbol"])
+        if p.get("dex"):
+            dexes.add(p["dex"])
+    return out
+
+
+# ---------- candles and books ----------
+
+def download(chosen, first):
+    """Freqtrade's download-data for every group. Returns {quote: "ok" | the end of what went wrong}."""
+    out = {}
+    for quote, (pairs, dexes) in groups(chosen).items():
+        cfg = os.path.join(UD, f"recorder-{quote}.json")
+        save_json(cfg, config_for(pairs, quote, dexes))
+        args = ["freqtrade", "download-data", "-c", cfg, "--userdir", UD, "--timeframes", *TFS,
+                "--days", str(FIRST_DAYS if first else 4)]
+        try:
+            p = subprocess.run(args, capture_output=True, text=True, timeout=3 * 3600)
+            text = (p.stdout or "") + (p.stderr or "")
+            out[quote] = "ok" if p.returncode == 0 else ("exit %d: " % p.returncode) + text.strip()[-300:]
+        except subprocess.TimeoutExpired:
+            out[quote] = "did not finish in 3 hours"
+    return out
+
+
+def book_of(raw, symbol, t):
+    """One order-book sample row (realism.book_row) from Hyperliquid's l2Book answer, or None."""
+    levels = (raw or {}).get("levels") or []
+    if len(levels) != 2:
+        return None
+    side = lambda xs: [(float(x["px"]), float(x["sz"])) for x in xs if x.get("px") and x.get("sz")]
+    return realism.book_row(symbol, side(levels[0]), side(levels[1]), t)
+
+
+def sample(chosen, now=None):
+    """One sample of every chosen market's book, appended to that day's file. Returns the number read."""
+    now = int(now or time.time())
+    day = dt.datetime.fromtimestamp(now, dt.timezone.utc).strftime("%Y-%m-%d")
+    rows = []
+    for p in chosen:
+        try:
+            row = book_of(post({"type": "l2Book", "coin": p["coin"]}), p["symbol"], now)
+            if row:
+                rows.append(row)
+        except Exception as e:
+            log("book", p["coin"], repr(e)[:120])
+        time.sleep(0.2)
+    if rows:
+        os.makedirs(os.path.join(UD, "costs"), exist_ok=True)
+        with open(os.path.join(UD, "costs", f"books-{day}.jsonl"), "a") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+    return len(rows)
+
+
+def last_candles(chosen):
+    """{symbol: {timeframe: last candle date}} from the files on disk, for the status page."""
+    import pandas as pd
+    out = {}
+    for p in chosen:
+        name = p["symbol"].replace("/", "_").replace(":", "_")
+        for tf in ("1m", "1h"):
+            f = os.path.join(UD, "data", "hyperliquid", "futures", f"{name}-{tf}-futures.feather")
+            try:
+                d = pd.read_feather(f, columns=["date"])
+                out.setdefault(p["symbol"], {})[tf] = {"first": str(d["date"].iloc[0])[:16], "last": str(d["date"].iloc[-1])[:16], "candles": len(d)}
+            except Exception:
+                pass
+    return out
+
+
+def main():
+    import ccxt
+    state = load_json(os.path.join(UD, "recorder-state.json"), {}) or {}
+    last_dl, last_sample, last_pick = 0.0, 0.0, 0.0
+    chosen = state.get("markets") or []
+    while True:
+        t = time.time()
+        try:
+            if t - last_pick >= 6 * 3600 or not chosen:
+                ex = ccxt.hyperliquid({"enableRateLimit": True})
+                chosen = pick(ex.load_markets(), chosen)
+                state["markets"] = chosen; state["picked_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
+                save_json(os.path.join(UD, "recorder-state.json"), state); last_pick = t
+                log("markets:", len(chosen), "|", ", ".join(p["symbol"] for p in chosen)[:300])
+        except Exception as e:
+            log("market list failed:", repr(e)[:200]); last_pick = t - 6 * 3600 + 900
+        if chosen and t - last_sample >= SAMPLE_EVERY:
+            last_sample = t
+            state["last_sample"] = {"at": dt.datetime.now(dt.timezone.utc).isoformat(), "books": sample(chosen)}
+        if chosen and t - last_dl >= DOWNLOAD_EVERY:
+            last_dl = t
+            first = not state.get("downloaded")
+            res = download(chosen, first)
+            state["last_download"] = {"at": dt.datetime.now(dt.timezone.utc).isoformat(), "result": res}
+            if all(v == "ok" for v in res.values()):
+                state["downloaded"] = True
+            log("download:", res)
+        save_json(os.path.join(UD, "recorder-state.json"), state)
+        try:
+            save_json(os.path.join(PUB, "status.json"), {
+                "as_of": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "about": ("Hyperliquid candles and order books kept from now on, for replaying Strategy Lab bots on Hyperliquid "
+                          "later: the most-traded crypto perps and the stock dex's most-traded markets. Raw data stays on the server."),
+                "stock_dex": STOCK_DEX, "markets": chosen, "picked_at": state.get("picked_at"),
+                "last_sample": state.get("last_sample"), "last_download": state.get("last_download"),
+                "candles": last_candles(chosen)})
+        except Exception as e:
+            log("status not written:", repr(e)[:160])
+        time.sleep(60)
+
+
+if __name__ == "__main__":
+    main()

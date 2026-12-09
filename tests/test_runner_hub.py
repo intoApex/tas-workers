@@ -4,7 +4,7 @@
 The rules this protects: the hub runs only strategies the lab runs today, on the lab's own frozen file (a changed file is
 refused), always in dry run with no key; the collector accepts only fills for strategies it runs, keeps every fill on disk
 and rebuilds the same state from it after a restart."""
-import hashlib, importlib.util, json, os, sys, tempfile, threading, urllib.request
+import hashlib, importlib.util, json, os, sys, tempfile, threading, time, urllib.request
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 spec = importlib.util.spec_from_file_location("hub", os.path.join(REPO, "runner", "hub.py"))
@@ -85,13 +85,48 @@ with tempfile.TemporaryDirectory() as t:
             return urllib.request.urlopen(req, timeout=5).status
         except urllib.error.HTTPError as e:
             return e.code
-    check("POST /event/<bot> with a fill: 200, published", post("/event/Dip", dict(entry, trade_id="9")) == 200 and hits == [1])
+    code = post("/event/Dip", dict(entry, trade_id="9"))
+    for _ in range(100):  # the handler publishes after it has answered: give its thread a moment (this test was flaky)
+        if hits: break
+        time.sleep(0.01)
+    check("POST /event/<bot> with a fill: 200, published", code == 200 and hits == [1])
     check("unknown bot or path: 400, not published", post("/event/Other", entry) == 400 and post("/event/../x", entry) == 400 and hits == [1])
     srv.shutdown()
 
 # the shipped list: valid names, and none of them the lab's test strategies
-names = hub.offered()
-check(f"runner/strategies.json names 1 to 5 bots ({len(names)})", 1 <= len(names) <= 5, names)
+# offered(): the lab's stages first, then records up after stressed costs with both checks passed; strategies.json fills any room
+res = {"results": [
+    {"strategy": "Cand", "status": "ok", "stage": "candidate", "realism": {"after_costs": {"profit_total_stressed": 0.01}}},
+    {"strategy": "Proven", "status": "ok", "stage": "proven_paper", "realism": {"after_costs": {"profit_total_stressed": 0.02}}},
+    {"strategy": "UpClean", "status": "ok", "stage": "testing", "lookahead_bias": False, "recursive_ok": True, "realism": {"after_costs": {"profit_total_stressed": 0.05}}},
+    {"strategy": "UpBetter", "status": "ok", "stage": "testing", "lookahead_bias": False, "recursive_ok": True, "realism": {"after_costs": {"profit_total_stressed": 0.09}}},
+    {"strategy": "UpPeeks", "status": "ok", "stage": "testing", "lookahead_bias": True, "recursive_ok": True, "realism": {"after_costs": {"profit_total_stressed": 0.5}}},
+    {"strategy": "UpNoWarmup", "status": "ok", "stage": "testing", "lookahead_bias": False, "recursive_ok": None, "realism": {"after_costs": {"profit_total_stressed": 0.5}}},
+    {"strategy": "Down", "status": "ok", "stage": "testing", "lookahead_bias": False, "recursive_ok": True, "realism": {"after_costs": {"profit_total_stressed": -0.01}}},
+    {"strategy": "Broken", "status": "error", "stage": "candidate"},
+    {"strategy": "../x", "status": "ok", "stage": "candidate"}]}
+check("picks: proven, then candidates, then the best clean records that are up", hub.auto_picks(res) == ["Proven", "Cand", "UpBetter", "UpClean"], hub.auto_picks(res))
+check("a record that peeks, lacks a warm-up verdict, is down, broken or badly named is not copied",
+      not {"UpPeeks", "UpNoWarmup", "Down", "Broken", "../x"} & set(hub.auto_picks(res)))
+check("the number of copies is capped", hub.auto_picks(res, limit=2) == ["Proven", "Cand"])
+names = hub.named()
+check(f"runner/strategies.json is valid and names at most 5 bots of its own ({len(names)})", 0 <= len(names) <= 5, names)
+check("no results: only the bots named in strategies.json", hub.offered({}) == names[:hub.MAX_COPIES])
+
+# a copy starts at a UTC midnight; one idle too long starts over
+T = int(hub.dt.datetime(2026, 12, 2, 10, 13, tzinfo=hub.dt.timezone.utc).timestamp())
+check("the next midnight", hub.iso(hub.next_midnight(T)) == "2026-12-03T00:00:00+00:00", hub.iso(hub.next_midnight(T)))
+with tempfile.TemporaryDirectory() as t:
+    d = os.path.join(t, "Dip"); os.makedirs(d)
+    check("a new copy waits for the next midnight", hub.copy_state(d, T) == ("wait", hub.next_midnight(T)))
+    hub.save_json(os.path.join(d, "started.json"), {"started": "2026-12-01T00:00:00+00:00"})
+    hub.touch(os.path.join(d, "heartbeat")); os.utime(os.path.join(d, "heartbeat"), (T - 600, T - 600))
+    check("a started copy with a fresh heartbeat resumes its record", hub.copy_state(d, T) == ("run", "2026-12-01T00:00:00+00:00"))
+    os.utime(os.path.join(d, "heartbeat"), (T - 3 * 3600, T - 3 * 3600))
+    kind, when = hub.copy_state(d, T)
+    kept = [x for x in os.listdir(t) if x.startswith("Dip-until-")]
+    check("one idle for hours starts over at the next midnight; its old record is kept aside",
+          kind == "wait" and when == hub.next_midnight(T) and len(kept) == 1 and not os.path.exists(os.path.join(d, "started.json")), (kind, kept))
 
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

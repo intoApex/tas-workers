@@ -30,7 +30,7 @@ def run(outputs, results, **kw):
     calls, reads = [], []
     def sh(args, timeout=0):
         calls.append(args); return outputs[len(calls) - 1]
-    def parse():
+    def parse(bdir=None):
         reads.append(1); return {"strategy": results}
     lab.sh, lab.parse_last_backtest, lab.marked_drawdown = sh, parse, (lambda s: None)
     return lab.backtest("Bot", START, **kw), calls, reads
@@ -102,6 +102,33 @@ check("new code on disk: restart", lab.code_changed(f, sig) is True)
 open(f, "w").write("def half_written(:\n")
 check("a half-written file is left alone until it is whole", lab.code_changed(f, sig) is False)
 check("a missing file or an unknown starting point: no restart", lab.code_changed(os.path.join(d, "gone.py"), sig) is False and lab.code_changed(f, None) is False)
+
+# ---- minute by minute (2026-12-09) ----
+OK = {"Bot": {"trades": [], "total_trades": 0, "timeframe": "5m"}}
+r, calls, _ = run([(0, "done")], OK, detail="1m", bdir=os.path.join(tempfile.mkdtemp(), "w0"), timeout=300)
+check("a minute-by-minute run asks Freqtrade for 1-minute detail and its own result folder",
+      "--timeframe-detail" in calls[0] and calls[0][calls[0].index("--timeframe-detail") + 1] == "1m" and "--backtest-directory" in calls[0], calls[0])
+check("the result says it was replayed minute by minute", r.get("detail") == "1m", r)
+r, calls, _ = run([(2, "OperationalException: Detail timeframe must be smaller than strategy timeframe."), (0, "done")], OK, detail="1m")
+check("a 1-minute strategy is run again without detail, and says why", len(calls) == 2 and "--timeframe-detail" not in calls[1]
+      and r.get("detail") is None and r.get("detail_note") == "runs on 1-minute candles already", r)
+r, calls, _ = run([(0, "done")], OK)
+check("no detail asked: none given (the AI league keeps its method)", "--timeframe-detail" not in calls[0] and r.get("detail") is None)
+d2 = tempfile.mkdtemp(); lab.UD = d2; os.makedirs(os.path.join(d2, "strategies"))
+open(os.path.join(d2, "strategies", "plain.py"), "w").write("class A:\n    stoploss = -0.1\n")
+open(os.path.join(d2, "strategies", "dca.py"), "w").write("class B:\n    position_adjustment_enable = True\n")
+lab.DETAIL_TF, lab.BT_TIMEOUT = "1m", 900
+det, why, budget = lab.detail_plan({"file": "plain.py"}, {"seconds": 100, "live": {"timeframe": "1h"}})
+check("an hourly strategy is replayed minute by minute, given 6 times its last run", det == "1m" and why is None and budget == 600, (det, why, budget))
+check("a new strategy (no last run) gets the lab's whole time limit", lab.detail_plan({"file": "plain.py"}, {})[2] == 900)
+check("a quick one gets at least the minimum", lab.detail_plan({"file": "plain.py"}, {"seconds": 5})[2] == lab.DETAIL_MIN_BUDGET)
+check("a slow one is capped at the lab's time limit", lab.detail_plan({"file": "plain.py"}, {"seconds": 500})[2] == 900)
+check("a DCA or grid bot is replayed candle by candle, and says why", lab.detail_plan({"file": "dca.py"}, {})[0] is None and "adds to its positions" in lab.detail_plan({"file": "dca.py"}, {})[1])
+check("a 1-minute strategy: candle by candle", lab.detail_plan({"file": "plain.py"}, {"live": {"timeframe": "1m"}})[:2] == (None, "runs on 1-minute candles already"))
+check("one found too slow before stays candle by candle", lab.detail_plan({"file": "plain.py", "detail_off": "too slow"}, {})[:2] == (None, "too slow"))
+check("one that did not finish last time gets no slower run on top", lab.detail_plan({"file": "plain.py", "strikes": 1}, {})[0] is None)
+lab.DETAIL_TF = ""
+check("switched off: nothing minute by minute, and no reason to show", lab.detail_plan({"file": "plain.py"}, {}) == (None, None, None))
 
 src = open(os.path.join(REPO, "strategy-lab", "lab.py")).read()
 check("the lab checks for new code between runs, before deciding whether a run is due", src.index("if any(code_changed(p, sig) for p, sig in LOADED.items())") < src.index("if due(last, rev, dt.datetime.utcnow())"))

@@ -220,19 +220,17 @@ def window_close(c, pair, ts, window_ms):
 
 # ---- 2. after costs and the trade-through rule ---------------------------------------------------------------------
 
-def after_costs(s, model, ticks, candles, market_orders=False, per_trade=False):
-    """The forward record again, with costs and the trade-through rule. Returns None when no coin has a cost yet.
-    per_trade: also "_adj", [(close time in ms, what costs and the rule changed that trade's result by, typical costs)],
-    for the after-costs equity curve (2026-12-06; not published as such)."""
+def check_fills(s, ticks, candles, market_orders=False):
+    """The trade-through rule, applied once to every fill of a record (2026-12-09: split out of after_costs so the costs can
+    be worked out again at other wallet sizes without checking the candles again). Returns (counts, rows): one row per trade,
+    {"t": the trade, "drop": its first entry never traded through, "shift": what moving untouched exits to the window's
+    close changed it by, "fills": [(side, notional, limit order?)]}."""
     trades = s.get("trades") or []
-    start = float(s.get("starting_balance") or 1000.0)
-    if not model:
-        return None
     win = 2 * tf_ms(s.get("timeframe") or "5m")
-    out = {"dropped_entries": 0, "moved_exits": 0, "unchecked_fills": 0, "uncosted_fills": 0}
-    totals = {"typical": 0.0, "stressed": 0.0}; adj = []
+    counts = {"dropped_entries": 0, "moved_exits": 0, "unchecked_fills": 0}
+    rows = []
     for t in trades:
-        pair = t["pair"]; short = bool(t.get("is_short"))
+        pair = t["pair"]
         fills = sorted((o for o in t.get("orders") or [] if o.get("order_filled_timestamp")), key=lambda o: o["order_filled_timestamp"])
         drop, shift, kinds = False, 0.0, []
         for i, o in enumerate(fills):
@@ -242,37 +240,172 @@ def after_costs(s, model, ticks, candles, market_orders=False, per_trade=False):
             if not limit or tag == "force_exit": continue
             ok = traded_through(candles, pair, o["ft_order_side"], float(o["safe_price"]), int(o["order_filled_timestamp"]), win, ticks.get(pair))
             if ok is None:
-                out["unchecked_fills"] += 1; continue
+                counts["unchecked_fills"] += 1; continue
             if ok: continue
             if o.get("ft_is_entry"):
                 if i == 0: drop = True; break
                 continue  # a later buy of a DCA trade: kept, counted below as unchecked
             px = window_close(candles, pair, int(o["order_filled_timestamp"]), win)
-            if px is None: out["unchecked_fills"] += 1; continue
+            if px is None: counts["unchecked_fills"] += 1; continue
             amt = float(o["amount"]); p = float(o["safe_price"])
             shift += amt * (px - p) if o["ft_order_side"] == "sell" else amt * (p - px)
-            out["moved_exits"] += 1
-        if drop:
-            out["dropped_entries"] += 1
-            if per_trade and t.get("close_timestamp"): adj.append((int(t["close_timestamp"]), -float(t.get("profit_abs") or 0.0)))
+            counts["moved_exits"] += 1
+        if drop: counts["dropped_entries"] += 1
+        rows.append({"t": t, "drop": drop, "shift": shift,
+                     "fills": [(o["ft_order_side"], float(o["amount"]) * float(o["safe_price"]), limit) for o, limit in zip(fills, kinds)]})
+    return counts, rows
+
+
+def _priced(rows, model, pair_of, level, scale=1.0, counts=None, adj=None):
+    """Total result in quote currency of checked trades at `scale` times their size, with `level` costs."""
+    total = 0.0
+    for row in rows:
+        t = row["t"]
+        if row["drop"]:
+            if adj is not None and t.get("close_timestamp"): adj.append((int(t["close_timestamp"]), -float(t.get("profit_abs") or 0.0)))
             continue
-        for level in totals:
-            cost = 0.0
-            for o, limit in zip(fills, kinds):
-                if level == "typical" and limit: continue  # a limit order that traded through pays no spread
-                notional = float(o["amount"]) * float(o["safe_price"])
-                bps = side_cost(model, pair, o["ft_order_side"], notional, level)
-                if bps is None:
-                    if level == "typical": out["uncosted_fills"] += 1
-                    continue
-                cost += notional * bps / 1e4
-            totals[level] += float(t.get("profit_abs") or 0.0) + shift - cost
-            if per_trade and level == "typical" and t.get("close_timestamp"): adj.append((int(t["close_timestamp"]), shift - cost))
-    out["profit_total"] = round(totals["typical"] / start, 6)
-    out["profit_total_stressed"] = round(totals["stressed"] / start, 6)
+        cost = 0.0
+        for side, notional, limit in row["fills"]:
+            if level == "typical" and limit: continue  # a limit order that traded through pays no spread
+            bps = side_cost(model, pair_of(t), side, notional * scale, level)
+            if bps is None:
+                if counts is not None: counts["uncosted_fills"] += 1
+                continue
+            cost += notional * scale * bps / 1e4
+        total += (float(t.get("profit_abs") or 0.0) + row["shift"]) * scale - cost
+        if adj is not None and t.get("close_timestamp"): adj.append((int(t["close_timestamp"]), row["shift"] - cost))
+    return total
+
+
+def after_costs(s, model, ticks, candles, market_orders=False, per_trade=False, checked=None):
+    """The forward record again, with costs and the trade-through rule. Returns None when no coin has a cost yet.
+    per_trade: also "_adj", [(close time in ms, what costs and the rule changed that trade's result by, typical costs)],
+    for the after-costs equity curve (2026-12-06; not published as such). checked: check_fills()'s answer, if already known."""
+    trades = s.get("trades") or []
+    start = float(s.get("starting_balance") or 1000.0)
+    if not model:
+        return None
+    counts, rows = checked if checked is not None else check_fills(s, ticks, candles, market_orders)
+    out = dict(counts, uncosted_fills=0)
+    pair_of = lambda t: t["pair"]
+    adj = [] if per_trade else None
+    typical = _priced(rows, model, pair_of, "typical", counts=out, adj=adj)
+    stressed = _priced(rows, model, pair_of, "stressed")
+    out["profit_total"] = round(typical / start, 6)
+    out["profit_total_stressed"] = round(stressed / start, 6)
     out["trades"] = len(trades) - out["dropped_entries"]
     if per_trade: out["_adj"] = adj
     return out
+
+
+# ---- 2b. size limit (2026-12-09) ------------------------------------------------------------------------------------
+
+WALLETS = (1000, 2500, 5000, 10000, 25000, 50000, 100000)  # paper wallets the record is priced at, in USDT
+
+
+def size_limit(s, model, checked, wallets=WALLETS):
+    """How large a wallet the record still makes money at, once crossing the order book costs what it would at that size.
+    Every trade is scaled with the wallet, and every fill pays the stressed (90th-percentile) cost of an order its new size.
+    Orders above the largest sampled size are charged by side_cost()'s square-root rule, and are flagged as estimated.
+    The trade-through rule and dropped entries are kept as at $1,000: a larger limit order could also fill only in part,
+    which is not modelled, so the real limit is if anything lower. None if the record is not up after stressed costs at the
+    lab's own $1,000, or no coin has a cost yet."""
+    if not model:
+        return None
+    start = float(s.get("starting_balance") or 1000.0)
+    counts, rows = checked
+    pair_of = lambda t: t["pair"]
+    top = 0
+    for m in model.values():
+        for side in ("buy", "sell"):
+            for k in (m.get(side) or {}):
+                top = max(top, int(k))
+    by, limit, still_up = {}, None, True
+    for w in sorted(wallets):
+        pct = _priced(rows, model, pair_of, "stressed", scale=w / start) / w
+        by[str(w)] = round(pct, 6)
+        if still_up and pct > 0: limit = w
+        else: still_up = False
+    if limit is None:
+        return {"limit_usd": None, "by_wallet": by, "level": "stressed", "why": "not up after stressed costs at the lab's own wallet"}
+    k = limit / start
+    biggest = max([n * k for row in rows if not row["drop"] for _, n, _ in row["fills"]] or [0.0])
+    return {"limit_usd": limit, "by_wallet": by, "level": "stressed", "largest_order_usd": round(biggest, 2),
+            "sampled_up_to_usd": top, "estimated": bool(top and biggest > top), "beyond_largest_tried": limit == max(wallets)}
+
+
+# ---- 2c. the live paper copy against the replay (2026-12-09) --------------------------------------------------------
+
+def _ms(v):
+    """Milliseconds since 1970 from a Freqtrade webhook date ("2026-12-09 10:00:00+00:00", ISO, or epoch), or None."""
+    if v is None or v == "": return None
+    if isinstance(v, (int, float)): return int(v if v > 1e11 else v * 1000)
+    try:
+        d = dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if d.tzinfo is None: d = d.replace(tzinfo=dt.timezone.utc)
+    return int(d.timestamp() * 1000)
+
+
+def live_trades(events, end_ms):
+    """Trades of a live paper copy from its fill events (runner/hub.py's events.jsonl), as they stood at end_ms:
+    [{"pair", "open_ms", "close_ms" or None, "amount", "open_rate", "stake", "profit_abs" (closed only)}]."""
+    by = {}
+    for ev in events:
+        tid = str(ev.get("trade_id"))
+        if ev.get("event") == "entry_fill":
+            t0 = _ms(ev.get("open_date")) or _ms(ev.get("received"))
+            if t0 is None or t0 > end_ms or tid in by: continue
+            by[tid] = {"pair": ev.get("pair"), "open_ms": t0, "close_ms": None, "amount": float(ev.get("amount") or 0.0),
+                       "open_rate": float(ev.get("open_rate") or 0.0), "stake": float(ev.get("stake_amount") or 0.0)}
+        elif ev.get("event") == "exit_fill" and tid in by:
+            t1 = _ms(ev.get("close_date")) or _ms(ev.get("received"))
+            if t1 is None or t1 > end_ms: continue
+            tr = by[tid]
+            stake = float(ev.get("stake_amount") or tr["stake"] or 0.0)
+            tr.update(close_ms=t1, profit_abs=float(ev.get("profit_ratio") or 0.0) * stake)
+    return sorted(by.values(), key=lambda x: x["open_ms"])
+
+
+def compare_live(replay, events, start_ms, mark, wallet=1000.0):
+    """A live paper copy against the lab's replay of the same bot over the same window. Both start empty at start_ms (a UTC
+    midnight: the runner starts a copy only then). replay: Freqtrade's result for a backtest from that day; events: the
+    copy's fills; mark(pair, ms): a price for valuing positions still open at the replay's end. Trades are paired when they
+    are on the same coin and open within one candle of each other.
+    The gap is live minus replay, in percentage points of the $1,000 paper wallet."""
+    end_ms = int(replay["backtest_end_ts"])
+    tf = tf_ms(replay.get("timeframe") or "5m")
+    rep = [t for t in replay.get("trades") or [] if int(t["open_timestamp"]) >= start_ms]
+    rep_profit = sum(float(t.get("profit_abs") or 0.0) for t in rep)
+    live = live_trades(events, end_ms)
+    live_profit = 0.0; still_open = 0
+    for t in live:
+        if t["close_ms"] is not None:
+            live_profit += t["profit_abs"]
+        else:
+            px = mark(t["pair"], end_ms)
+            if px is not None and t["amount"]:
+                live_profit += t["amount"] * (px - t["open_rate"]); still_open += 1
+    used, pairs = set(), []
+    for r in sorted(rep, key=lambda t: int(t["open_timestamp"])):
+        best = None
+        for i, l in enumerate(live):
+            if i in used or l["pair"] != r["pair"]: continue
+            d = abs(l["open_ms"] - int(r["open_timestamp"]))
+            if d <= tf and (best is None or d < best[0]): best = (d, i)
+        if best is not None:
+            used.add(best[1]); pairs.append((r, live[best[1]]))
+    closed = [(r, l) for r, l in pairs if l["close_ms"] is not None]
+    per_trade = (sum(l["profit_abs"] - float(r.get("profit_abs") or 0.0) for r, l in closed) / len(closed) / wallet * 100) if closed else None
+    utc = lambda ms: dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc)
+    return {"since": utc(start_ms).strftime("%Y-%m-%d"), "until": utc(end_ms).strftime("%Y-%m-%dT%H:%MZ"),
+            "days": round((end_ms - start_ms) / 86_400_000, 2),
+            "replay_profit_pct": round(rep_profit / wallet * 100, 3), "live_profit_pct": round(live_profit / wallet * 100, 3),
+            "gap_points": round((live_profit - rep_profit) / wallet * 100, 3),
+            "replay_trades": len(rep), "live_trades": len(live), "matched": len(pairs),
+            "missed_by_live": len(rep) - len(pairs), "extra_in_live": len(live) - len(pairs), "live_open_valued": still_open,
+            "per_matched_trade_gap_points": None if per_trade is None else round(per_trade, 4)}
 
 
 # ---- 3. holding, matched to time in market -------------------------------------------------------------------------
