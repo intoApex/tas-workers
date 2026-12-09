@@ -47,7 +47,8 @@ def _known(base: DataFrame, inf: DataFrame, hours: int, cols) -> DataFrame:
             base[c] = float("nan")
         return base
     i = inf[["date"] + list(cols)].copy()
-    i["known"] = i["date"] + timedelta(hours=hours)
+    # same time unit as the base candles: pandas 3 turns ms + timedelta into us, and merge_asof refuses mixed units
+    i["known"] = (i["date"] + timedelta(hours=hours)).astype(base["date"].dtype)
     i = i.drop(columns=["date"]).sort_values("known")
     out = pd.merge_asof(base.sort_values("date"), i, left_on="date", right_on="known", direction="backward")
     return out.drop(columns=["known"])
