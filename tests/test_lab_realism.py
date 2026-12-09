@@ -76,6 +76,54 @@ check("no cost model yet: no after-costs number", realism.after_costs(s, {}, {},
 mo = realism.after_costs(s, model, {"X": 0.01}, c, market_orders=True)
 check("a strategy with market orders gets no trade-through check, and pays on every fill", mo["dropped_entries"] == 0 and mo["profit_total"] < (5 + 0.1 - 2) / 1000)
 
+# ---- the size limit (2026-12-09): the same record priced at bigger wallets ----
+chk = realism.check_fills(s, {"X": 0.01}, c)
+check("checking the fills once gives the same after-costs number", realism.after_costs(s, model, {"X": 0.01}, c, checked=chk) == ac)
+# a record that is up: one market-order trade of ~$100 that made $3. A cost that grows with size eats it at some wallet.
+up = {"starting_balance": 1000, "timeframe": "1h", "trades": [
+    {"pair": "X", "profit_abs": 3.0, "exit_reason": "exit_signal",
+     "orders": [order(True, "buy", 100.0, T0, amount=1.0, tag="m"), order(False, "sell", 103.0, T0 + 3_600_000, amount=1.0, tag="m")]}]}
+deep = {"X": {"samples": 99, "half_spread_bps": 1,
+              "buy": {"100": {"typical": 2.0, "stressed": 5.0}, "1000": {"typical": 10.0, "stressed": 30.0}, "10000": {"typical": 60.0, "stressed": 150.0}},
+              "sell": {"100": {"typical": 2.0, "stressed": 5.0}, "1000": {"typical": 10.0, "stressed": 30.0}, "10000": {"typical": 60.0, "stressed": 150.0}}}}
+chk_up = realism.check_fills(up, {}, c, market_orders=True)
+sl = realism.size_limit(up, deep, chk_up)
+at1k = realism.after_costs(up, deep, {}, c, market_orders=True, checked=chk_up)["profit_total_stressed"]
+check("the size limit's $1,000 figure is the after-costs stressed figure", abs(sl["by_wallet"]["1000"] - at1k) < 1e-9, (sl["by_wallet"]["1000"], at1k))
+check("bigger orders cost more, so the result shrinks with the wallet", sl["by_wallet"]["1000"] > sl["by_wallet"]["10000"] > sl["by_wallet"]["100000"], sl["by_wallet"])
+# $3 on a $100 trade = 300 bps. A $25,000 wallet makes it a $2,500 order, charged the next sampled size's cost ($10,000:
+# 150 bps a side), which takes the whole 300 bps: the last wallet still up is $10,000 ($1,000 orders at 30 bps a side).
+check("the limit is the last wallet still up, every smaller one up too", sl["limit_usd"] == 10000 and sl["by_wallet"]["25000"] <= 0, sl)
+check("orders bigger than the largest sampled size are flagged as estimated", realism.size_limit(up, {"X": {k: v for k, v in deep["X"].items() if k != "buy" and k != "sell"} | {
+    "buy": {"100": {"typical": 1, "stressed": 1}}, "sell": {"100": {"typical": 1, "stressed": 1}}}}, chk_up)["estimated"] is True)
+down = realism.size_limit(s, model, chk)
+check("a record down after stressed costs has no size limit, and says why", down["limit_usd"] is None and "not up" in down["why"], down)
+check("no cost model: no size limit", realism.size_limit(up, {}, chk_up) is None)
+
+# ---- the live paper copy against the replay (2026-12-09) ----
+D0 = 1_796_256_000_000  # a UTC midnight
+H = 3_600_000
+rep = {"backtest_end_ts": D0 + 48 * H, "timeframe": "1h", "trades": [
+    {"pair": "BTC/USDT", "open_timestamp": D0 + 2 * H, "close_timestamp": D0 + 5 * H, "profit_abs": 4.0},
+    {"pair": "ETH/USDT", "open_timestamp": D0 + 10 * H, "close_timestamp": D0 + 12 * H, "profit_abs": -1.0},
+    {"pair": "SOL/USDT", "open_timestamp": D0 + 20 * H, "close_timestamp": D0 + 48 * H, "profit_abs": 2.0},  # closed at the end
+    {"pair": "XRP/USDT", "open_timestamp": D0 - 3 * H, "close_timestamp": D0 + H, "profit_abs": 9.0}]}      # before the window
+iso = lambda ms: realism.dt.datetime.fromtimestamp(ms / 1000, realism.dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S") + "+00:00"
+ev = [
+    {"event": "entry_fill", "trade_id": 1, "pair": "BTC/USDT", "open_date": iso(D0 + 2 * H + 40_000), "open_rate": 100, "amount": 2, "stake_amount": 200},
+    {"event": "exit_fill", "trade_id": 1, "pair": "BTC/USDT", "close_date": iso(D0 + 5 * H + 30_000), "profit_ratio": 0.015, "stake_amount": 200},
+    {"event": "entry_fill", "trade_id": 2, "pair": "SOL/USDT", "open_date": iso(D0 + 21 * H), "open_rate": 10, "amount": 20, "stake_amount": 200},
+    {"event": "entry_fill", "trade_id": 3, "pair": "DOGE/USDT", "open_date": iso(D0 + 30 * H), "open_rate": 1, "amount": 100, "stake_amount": 100},
+    {"event": "exit_fill", "trade_id": 3, "pair": "DOGE/USDT", "close_date": iso(D0 + 31 * H), "profit_ratio": -0.01, "stake_amount": 100},
+    {"event": "entry_fill", "trade_id": 4, "pair": "ADA/USDT", "open_date": iso(D0 + 50 * H), "open_rate": 1, "amount": 1, "stake_amount": 1}]  # after the end
+cl = realism.compare_live(rep, ev, D0, lambda pair, ms: 10.05 if pair == "SOL/USDT" else None)
+# live: BTC +3.00, DOGE -1.00, SOL open, valued at 10.05: +1.00 => +3.00; replay in the window: 4 - 1 + 2 = +5.00
+check("live and replay are each summed over the same window", cl["replay_profit_pct"] == 0.5 and abs(cl["live_profit_pct"] - 0.3) < 1e-9, cl)
+check("the gap is live minus replay, in points of the wallet", abs(cl["gap_points"] - (-0.2)) < 1e-9, cl)
+check("trades pair up within one candle: BTC and SOL; ETH missed, DOGE extra", cl["matched"] == 2 and cl["missed_by_live"] == 1 and cl["extra_in_live"] == 1, cl)
+check("a fill after the replay's end is left out, and a replay trade before the window too", cl["live_trades"] == 3 and cl["replay_trades"] == 3, cl)
+check("per matched closed trade: BTC made 3 live against 4 replayed", abs(cl["per_matched_trade_gap_points"] - (-0.1)) < 1e-9, cl)
+
 # ---- luck: the deflated Sharpe ratio and its bar (2026-12-06) ----
 rng = np.random.default_rng(3)
 def series(mu, days, sd=0.01):  # daily returns with exactly this mean and standard deviation

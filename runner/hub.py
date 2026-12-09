@@ -9,7 +9,14 @@ https://workers.tradingagentstack.com/runner/signals.json (status in runner/stat
 Part 2, the executor that copies these signals into users' own exchange accounts, is NOT here and never runs on this
 server: it needs keys. runner/DESIGN.md says how it will work and the rules it must follow.
 
-Run: python3 hub.py (inside the freqtrade image; compose.yaml service runner-signals, profile "runner").
+Since 2026-12-09 (engine fixes) the hub also measures the lab itself: it copies every bot that has reached a stage
+(proven on paper, then candidate), then the best records that are up after stressed costs with both checks passed, up to
+RUNNER_MAX copies, plus any named in strategies.json. A new copy starts at the next 00:00 UTC (started.json), so the lab's
+replay of the same days starts as empty as the copy did; the lab publishes the gap between the two every day. Each copy
+touches a heartbeat file every loop; a copy whose heartbeat is older than STALE_HOURS when it is planned again starts over.
+When the lab's results change which bots qualify, the hub exits and Docker starts it again with the new list.
+
+Run: python3 hub.py (inside the freqtrade image; compose.yaml service runner-signals, always on since 2026-12-09).
 Tests, no Freqtrade and no network: python3 tests/test_runner_hub.py
 """
 import datetime as dt, hashlib, http.server, json, os, re, shutil, subprocess, threading, time
@@ -23,6 +30,9 @@ PUB = os.environ.get("RUNNER_PUBLIC_DIR", "/public/runner")
 PORT = int(os.environ.get("RUNNER_PORT", "8090"))
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,79}$")              # a Python class name; nothing else reaches a path or a URL
 RECENT = 50                                                       # events per strategy in the public file
+MAX_COPIES = int(os.environ.get("RUNNER_MAX", "6"))               # each copy is a Freqtrade process of about 250 MB
+STALE_HOURS = 1                                                   # a copy idle longer than this starts over, at the next midnight
+STAGE_ORDER = {"proven_paper": 0, "candidate": 1}
 KEYS = ("pair", "trade_id", "direction", "open_rate", "close_rate", "amount", "stake_amount", "open_date", "close_date",
         "profit_ratio", "exit_reason", "enter_tag", "order_type")
 
@@ -53,7 +63,7 @@ def load_json(path, default=None):
 
 # ---------- which strategies, and how each one runs ----------
 
-def offered():
+def named():
     """Names from strategies.json, valid class names only, in file order, no repeats."""
     cfg = load_json(os.path.join(APP, "strategies.json"), {}) or {}
     out = []
@@ -62,6 +72,55 @@ def offered():
         if isinstance(n, str) and NAME.match(n) and n not in out:
             out.append(n)
     return out
+
+
+def auto_picks(results, limit=MAX_COPIES):
+    """The lab's bots worth copying live, best first: every bot at a stage (proven on paper, then candidate), then records
+    that are up after stressed costs with a clean lookahead check and a clean warm-up check, by that result. Pure."""
+    rows = []
+    for r in (results or {}).get("results", []):
+        n = r.get("strategy")
+        if not isinstance(n, str) or not NAME.match(n) or r.get("status") != "ok":
+            continue
+        st = ((r.get("realism") or {}).get("after_costs") or {}).get("profit_total_stressed")
+        tier = STAGE_ORDER.get(r.get("stage"))
+        if tier is None and st is not None and st > 0 and r.get("lookahead_bias") is False and r.get("recursive_ok") is True:
+            tier = 2
+        if tier is not None:
+            rows.append((tier, -(st if st is not None else -1e9), n))
+    return [n for _, _, n in sorted(rows)][:limit]
+
+
+def offered(results=None, limit=MAX_COPIES):
+    """What the hub copies: the automatic picks, then the names in strategies.json while there is room."""
+    out = auto_picks(results, limit)
+    for n in named():
+        if n not in out and len(out) < limit:
+            out.append(n)
+    return out
+
+
+def next_midnight(t):
+    """The next 00:00 UTC after Unix time t, in Unix seconds."""
+    d = dt.datetime.fromtimestamp(t, dt.timezone.utc)
+    return (d.replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(days=1)).timestamp()
+
+
+def copy_state(d, t):
+    """("run", started) if the copy in folder d has started and is fresh; ("wait", when) if it starts at the next midnight
+    (new, or idle for more than STALE_HOURS: its old folder is kept under another name, and it starts over)."""
+    st = load_json(os.path.join(d, "started.json"))
+    if st and st.get("started"):
+        try:
+            beat = os.path.getmtime(os.path.join(d, "heartbeat"))
+        except OSError:
+            beat = 0
+        if t - beat <= STALE_HOURS * 3600:
+            return "run", st["started"]
+        old = d.rstrip("/") + "-until-" + dt.datetime.fromtimestamp(beat or t, dt.timezone.utc).strftime("%Y%m%d%H%M")
+        os.replace(d, old)
+        os.makedirs(os.path.join(d, "strategies"), exist_ok=True)
+    return "wait", next_midnight(t)
 
 
 def plan(name, registry, results):
@@ -215,24 +274,49 @@ def make_handler(book, on_change):
 
 # ---------- the supervisor ----------
 
+def run_env():
+    """The lab's environment for a strategy: its compatibility layer (strategy-lab/compat, numpy.NAN and fillna(method=) put
+    back for older files) on the path, as the lab runs every backtest, so a copy runs the file as the lab ran it."""
+    env = dict(os.environ)
+    compat = os.path.join(LAB_CFG, "compat")
+    if os.path.isfile(os.path.join(compat, "sitecustomize.py")):
+        env["PYTHONPATH"] = compat + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    return env
+
+
+def iso(t):
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def touch(path):
+    with open(path, "a"):
+        os.utime(path, None)
+
+
 def main():
-    names = offered()
-    registry = load_json(os.path.join(LAB, "registry.json"), {}) or {}
     results = load_json(os.path.join(LAB_PUB, "results.json"), {}) or {}
+    names = offered(results)
+    registry = load_json(os.path.join(LAB, "registry.json"), {}) or {}
     base = load_json(os.path.join(LAB_CFG, "config.json"))
     market_cfg = load_json(os.path.join(LAB_CFG, "market-orders.json"), {})
     if not base:
         raise SystemExit("the lab's config.json is missing")
-    runs, refused = {}, {}
+    runs, refused, waits = {}, {}, {}
+    t0 = time.time()
     for n in names:
         p, why = plan(n, registry, results)
         if not p:
             refused[n] = why
             continue
+        d = os.path.join(UD, n)
+        kind, when = copy_state(d, t0) if os.path.isdir(d) else ("wait", next_midnight(t0))
         try:
             runs[n] = prepare(p, base, market_cfg)
         except Exception as e:
             refused[n] = str(e)[:200]
+            continue
+        if kind == "wait":
+            waits[n] = when
     book = Book(UD, list(runs))
     procs, state = {}, {n: {"restarts": 0, "next_start": 0.0, "since": None} for n in runs}
 
@@ -240,7 +324,9 @@ def main():
         out = {}
         for n in runs:  # called from the collector's threads too, while the loop below may replace a process: read once, with get
             p = procs.get(n)
-            out[n] = {"running": p is not None and p.poll() is None, "since": state[n]["since"], "restarts": state[n]["restarts"]}
+            w = waits.get(n)
+            out[n] = {"running": p is not None and p.poll() is None, "since": state[n]["since"], "restarts": state[n]["restarts"],
+                      **({"starts_at": iso(w)} if w else {"record_since": (load_json(os.path.join(runs[n], "started.json"), {}) or {}).get("started")})}
         return out
 
     def publish():
@@ -248,14 +334,35 @@ def main():
 
     def write_status():
         save_json(os.path.join(PUB, "status.json"), {"as_of": now(), "offered": names, "running": status(), "refused": refused,
-                                                      "note": "Paper money only. The hub holds no exchange keys."})
+                                                      "picked_by": "the lab's stages, then records up after stressed costs with both checks passed "
+                                                                   f"(up to {MAX_COPIES}), then runner/strategies.json",
+                                                      "note": "Paper money only. The hub holds no exchange keys. A new copy starts at 00:00 UTC."})
+
+    def stop_all():
+        for p in procs.values():
+            if p.poll() is None:
+                p.terminate()
+        for p in procs.values():
+            try:
+                p.wait(timeout=30)
+            except Exception:
+                p.kill()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(book, publish))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    log("collector on", PORT, "| running:", ", ".join(runs) or "-", "| refused:", refused or "-")
+    log("collector on", PORT, "| copies:", ", ".join(runs) or "-", "| waiting for 00:00 UTC:", ", ".join(waits) or "-", "| refused:", refused or "-")
     publish()
+    checked = time.time()
     while True:
         t = time.time()
         for n, d in runs.items():
+            if n in waits:
+                if t < waits[n]:
+                    continue
+                save_json(os.path.join(d, "started.json"), {"started": iso(waits[n]),
+                                                            "about": "This live paper copy's record starts here; the lab replays the same days from this midnight."})
+                waits.pop(n)
+                log(n, "starts its live record")
+            touch(os.path.join(d, "heartbeat"))
             p = procs.get(n)
             if p and p.poll() is None:
                 continue
@@ -268,9 +375,16 @@ def main():
                 procs[n] = subprocess.Popen(["freqtrade", "trade", "--config", os.path.join(d, "config.json"), "--userdir", d,
                                              "--strategy-path", os.path.join(d, "strategies"), "--strategy", n,
                                              "--db-url", f"sqlite:///{d}/paper.sqlite", "--logfile", os.path.join(d, "freqtrade.log")],
-                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=run_env())
                 state[n]["since"] = now()
         write_status()
+        if t - checked >= 600:  # the lab's results move once a day: when its picks change, start again with the new list
+            checked = t
+            want = offered(load_json(os.path.join(LAB_PUB, "results.json"), {}) or {})
+            if want != names:
+                log("the lab's picks changed:", names, "->", want, "| restarting")
+                stop_all()
+                raise SystemExit(0)  # compose restarts the service (restart: unless-stopped)
         time.sleep(15)
 
 

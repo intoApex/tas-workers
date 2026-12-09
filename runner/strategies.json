@@ -1,8 +1,4 @@
 {
-  "_about": "Strategy Lab bots the runner offers. The hub runs a live paper copy of each one (runner/hub.py). Start small: each copy is its own Freqtrade process (about 250 MB). Pick from the lab's best live records, one per family (tradingagentstack.com/run/). A name must be a bot the lab runs today; anything else is listed under 'refused' in runner/status.json.",
-  "strategies": [
-    {"name": "ClucHAnix_5m", "why": "best live record on Nov 14 (Cluc family, dip buying on 5-minute candles)"},
-    {"name": "UniversalMACD", "why": "a trend follower, 7 days of record on Nov 14"},
-    {"name": "KC_BB", "why": "second-best family on Nov 14 (Keltner and Bollinger bands)"}
-  ]
+  "_about": "Bots the runner copies live, on top of the ones it picks itself (runner/hub.py, since 2026-12-09): every Strategy Lab bot at a stage (proven on paper, then candidate), then records up after stressed costs with both checks passed, up to RUNNER_MAX copies (each its own Freqtrade process, about 250 MB). Name a bot here only to copy it for a reason the picks don't cover; it gets a slot only while there is room. A name must be a bot the lab runs today; anything else is listed under 'refused' in runner/status.json.",
+  "strategies": []
 }

@@ -29,7 +29,9 @@ services:
       - ./strategy-lab:/app:ro
       - /srv/tas/data/strategy-lab:/freqtrade/user_data
       - /srv/tas/public/strategy-lab:/public/strategy-lab  # only its own results folder: it runs community code
+      - /srv/tas/data/runner:/runner:ro  # the live paper copies (started.json, events.jsonl), to publish the replay-vs-live gap
     environment:
+      LAB_RUN_WORKERS: "3"  # 2026-12-09: three strategies at once (the Dec 8 run took 6.3 hours one at a time)
       # 02:00 UTC since 2026-11-23 (was 05:00, and 22:00 before Nov 11). The site now fetches results as soon as the leverage
       # board finishes at about 04:15 UTC (deploy.sh asks GitHub to start "Data tracks"), and waits for this lab to finish too.
       # A 05:00 run finished at 06:21 on Nov 23, so it would have held the whole day's data back by two hours; a 02:00 run
@@ -62,6 +64,7 @@ services:
       - /srv/tas/public/strategy-lab-futures:/public/strategy-lab-futures
     environment:
       LAB_MODE: futures
+      LAB_RUN_WORKERS: "2"  # 2026-12-09: two at once (2 cores)
       LAB_RUN_HOUR: "4"  # 04:00 UTC since 2026-11-11 (was 21:00). When it finishes, deploy.sh starts the site's "Data tracks" (2026-11-23)
       PYTHONUSERBASE: /home/ftuser/.local
       LAB_LOOKAHEAD_PER_DAY: "0"  # checks between runs only (2026-12-08)
@@ -73,13 +76,12 @@ services:
       driver: json-file
       options: {max-size: "10m", max-file: "2"}
 
-  # The runner's signal hub (runner/hub.py, 2026-11-14): live paper copies of the Strategy Lab bots in runner/strategies.json,
-  # every fill published at /runner/signals.json. Paper money, no keys. OFF until the "runner" profile is enabled
-  # (COMPOSE_PROFILES=runner): each copy needs about 250 MB. On the 12 GB server (2026-12-06) the two labs may use up to 9 GB,
-  # so there is room for about 8 copies. See runner/DESIGN.md.
+  # The runner's signal hub (runner/hub.py, 2026-11-14; always on since 2026-12-09): live paper copies of Strategy Lab bots,
+  # every fill published at /runner/signals.json. Paper money, no keys. It copies the bots at a stage, then the best clean
+  # records that are up after stressed costs, up to RUNNER_MAX, each about 250 MB; the lab compares each copy with its replay
+  # of the same days. Same Freqtrade version as the lab, so a copy runs the file as the lab replays it.
   runner-signals:
-    profiles: ["runner"]
-    image: freqtradeorg/freqtrade:stable
+    image: freqtradeorg/freqtrade:2026.10
     restart: unless-stopped
     user: "0:0"
     entrypoint: ["python", "-u", "/app/hub.py"]
@@ -90,8 +92,33 @@ services:
       - /srv/tas/public/strategy-lab:/labpub:ro                  # the lab's results.json (which bots run today)
       - /srv/tas/data/runner:/freqtrade/user_data
       - /srv/tas/public/runner:/public/runner
-    mem_limit: 1g
+    environment:
+      PYTHONUSERBASE: /home/ftuser/.local
+      RUNNER_MAX: "6"
+    mem_limit: 1800m
     cpus: 1.0
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "2"}
+
+  # Hyperliquid recorder (hlrec/recorder.py, 2026-12-09): Hyperliquid's own candles (Freqtrade's download-data, twice a day)
+  # and order books (every 15 minutes) for the most-traded crypto perps and the stock dex's (trade.xyz) most-traded markets.
+  # Hyperliquid's API only serves its most recent candles, so this keeps them from now on, for replaying Lab bots on
+  # Hyperliquid later. Public endpoints, no keys. Raw data stays here; status at /hl-recorder/status.json.
+  hl-recorder:
+    image: freqtradeorg/freqtrade:2026.10
+    restart: unless-stopped
+    user: "0:0"
+    entrypoint: ["python", "-u", "/app/recorder.py"]
+    volumes:
+      - ./hlrec:/app:ro
+      - ./strategy-lab:/labcode:ro                               # realism.py: the same order-book rows as the lab's cost model
+      - /srv/tas/data/hl-recorder:/freqtrade/user_data
+      - /srv/tas/public/hl-recorder:/public/hl-recorder
+    environment:
+      PYTHONUSERBASE: /home/ftuser/.local
+    mem_limit: 768m
+    cpus: 0.5
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "2"}
