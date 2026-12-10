@@ -128,5 +128,20 @@ with tempfile.TemporaryDirectory() as t:
     check("one idle for hours starts over at the next midnight; its old record is kept aside",
           kind == "wait" and when == hub.next_midnight(T) and len(kept) == 1 and not os.path.exists(os.path.join(d, "started.json")), (kind, kept))
 
+# Why a copy stopped (2026-12-10): the exit code in words and its last error lines, with no folder paths
+with tempfile.TemporaryDirectory() as t:
+    d = os.path.join(t, "Dip")
+    os.makedirs(d)
+    with open(os.path.join(d, "freqtrade.log"), "w") as fh:
+        fh.write("2026-12-10 09:00:00 - freqtrade - INFO - Bot heartbeat\n" * 50)
+        fh.write(f"2026-12-10 09:01:00 - freqtrade.exchange - ERROR - fetch_ohlcv failed for {d}/data\n")
+        fh.write("2026-12-10 09:02:00 - freqtrade - INFO - still fine\n")
+        fh.write("2026-12-10 09:03:00 - freqtrade - CRITICAL - Fatal exception!\n")
+    n = hub.exit_note(d, -9, "2026-12-10T09:04:00+00:00")
+    check("an exit is noted with its code in words", n["code"] == -9 and "memory" in n["meaning"] and n["at"] == "2026-12-10T09:04:00+00:00", n)
+    check("only error lines, the last ones, and no folder paths", len(n["log"]) == 2 and "CRITICAL" in n["log"][-1] and "<copy>/data" in n["log"][0]
+          and d not in " ".join(n["log"]) and not any("INFO" in x for x in n["log"]), n["log"])
+    check("no log yet: the code alone", hub.exit_note(os.path.join(t, "none"), 1)["log"] == [] and hub.exit_note(os.path.join(t, "none"), 1)["meaning"] == "exited with an error")
+
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

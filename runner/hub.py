@@ -293,6 +293,27 @@ def touch(path):
         os.utime(path, None)
 
 
+_EXIT_SIG = {-9: "killed (SIGKILL: often the server running out of memory)", -15: "stopped (SIGTERM)", 1: "exited with an error", 2: "refused its arguments or config"}
+_EXIT_LINE = re.compile(r"ERROR|CRITICAL|Traceback|Exception|OperationalException|MemoryError|Killed")
+
+
+def exit_note(d, code, now_iso=None):
+    """Why a copy stopped, for status.json (2026-12-10: copies restarted 1 to 5 times a day and nothing on the public page said
+    why). The exit code in words, and the last few error lines of its freqtrade.log; no paths, keys or config."""
+    lines = []
+    try:
+        with open(os.path.join(d, "freqtrade.log"), "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - 200_000))
+            tail = fh.read().decode("utf-8", "replace").splitlines()
+        lines = [ln.strip()[:240] for ln in tail if _EXIT_LINE.search(ln)][-3:]
+    except OSError:
+        pass
+    home = os.path.expanduser("~")
+    lines = [ln.replace(d, "<copy>").replace(home, "~") for ln in lines]
+    return {"at": now_iso or now(), "code": code, "meaning": _EXIT_SIG.get(code, "exited"), "log": lines}
+
+
 def main():
     results = load_json(os.path.join(LAB_PUB, "results.json"), {}) or {}
     names = offered(results)
@@ -318,7 +339,7 @@ def main():
         if kind == "wait":
             waits[n] = when
     book = Book(UD, list(runs))
-    procs, state = {}, {n: {"restarts": 0, "next_start": 0.0, "since": None} for n in runs}
+    procs, state = {}, {n: {"restarts": 0, "next_start": 0.0, "since": None, "last_exit": None} for n in runs}
 
     def status():
         out = {}
@@ -326,6 +347,7 @@ def main():
             p = procs.get(n)
             w = waits.get(n)
             out[n] = {"running": p is not None and p.poll() is None, "since": state[n]["since"], "restarts": state[n]["restarts"],
+                      **({"last_exit": state[n]["last_exit"]} if state[n]["last_exit"] else {}),
                       **({"starts_at": iso(w)} if w else {"record_since": (load_json(os.path.join(runs[n], "started.json"), {}) or {}).get("started")})}
         return out
 
@@ -370,7 +392,8 @@ def main():
             if p is not None:  # it stopped: wait longer each time, up to 10 minutes
                 state[n]["restarts"] += 1
                 state[n]["next_start"] = t + min(600, 30 * 2 ** min(state[n]["restarts"], 5))
-                log(n, "exited with", p.returncode, "| restart", state[n]["restarts"])
+                state[n]["last_exit"] = exit_note(d, p.returncode)
+                log(n, "exited with", p.returncode, "| restart", state[n]["restarts"], "|", " / ".join(state[n]["last_exit"]["log"]) or "-")
                 procs.pop(n)
             if t >= state[n]["next_start"]:
                 procs[n] = subprocess.Popen(["freqtrade", "trade", "--config", os.path.join(d, "config.json"), "--userdir", d,
