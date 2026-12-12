@@ -107,7 +107,11 @@ services:
       # Dec 10 and Dec 12 (runner/status.json, exit -9). 4 copies of about 300 MB each leave room in 1800m without taking
       # memory from the labs on the 12 GB server. Websocket candle streams are off too (hub.py config_for).
       RUNNER_MAX: "4"
-    mem_limit: 1800m
+    # 2400m since 2026-12-12 night (was 1800m): with 4 copies and the websocket streams off, each copy was still killed for
+    # memory every 1 to 2 hours (status.json, exit -9, restarts 2 to 4 in the first 4 hours after #48). status.json now shows
+    # each copy's memory and the container's use, peak and out-of-memory kills, so the next change can be sized from those.
+    # Caps on the 12 GB server: 256m + 6g + 3g + 2400m + 768m; the two labs only get near theirs during their daily runs.
+    mem_limit: 2400m
     cpus: 1.0
     security_opt: ["no-new-privileges:true"]
     cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
