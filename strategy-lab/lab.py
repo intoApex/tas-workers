@@ -55,6 +55,15 @@ ALLOW_IMPORTS = {"freqtrade", "pandas", "numpy", "talib", "technical", "pandas_t
                  "__future__", "time", "random", "json", "hashlib", "cachetools", "dateutil", "arrow", "pytz"}
 BAD_CALLS = {"eval", "exec", "compile", "__import__", "open", "input", "breakpoint", "globals", "locals", "vars", "getattr", "setattr", "delattr"}
 BAD_ATTRS = {"__subclasses__", "__globals__", "__builtins__", "__import__", "__code__", "__getattribute__", "__reduce__", "__dict__", "system", "popen"}
+# 2026-12-12 (lockdown before strategy submissions are promoted): reading or writing files and URLs through pandas, numpy or
+# Freqtrade's helpers. open() and the os, io, pathlib, urllib and requests imports were already refused; these were the ways
+# left to fetch a URL (pd.read_csv("https://...")), unpickle data (read_pickle) or overwrite another bot's results.
+# admit() runs once, when a file is first taken in, so bots already in the lab are not re-judged by this list.
+BAD_ATTRS |= {"read_csv", "read_json", "read_html", "read_xml", "read_pickle", "read_parquet", "read_feather", "read_orc", "read_excel",
+              "read_hdf", "read_sql", "read_sql_query", "read_sql_table", "read_table", "read_fwf", "read_stata", "read_sas", "read_spss",
+              "read_clipboard", "to_csv", "to_json", "to_html", "to_xml", "to_pickle", "to_parquet", "to_feather", "to_orc", "to_excel",
+              "to_hdf", "to_sql", "to_stata", "to_clipboard", "loadtxt", "genfromtxt", "fromfile", "tofile", "memmap", "savetxt", "savez",
+              "savez_compressed", "load", "save", "file_dump_json", "file_dump_joblib", "file_load_json", "json_load", "urlopen"}
 STRIKES = 3  # runs in a row a strategy may time out or be killed before it is retired
 BT_TIMEOUT = int(os.environ.get("LAB_BT_TIMEOUT", "900"))
 LOOKAHEAD_TRIES = 2
@@ -177,6 +186,8 @@ def admit(src, extra=()):
         elif isinstance(n, ast.ImportFrom):
             if n.level: return "imports a file next to it", []
             if (n.module or "").split(".")[0] not in allow: return "imports " + (n.module or "").split(".")[0], []
+            for a in n.names:  # "from pandas import read_csv as rc" would get round the attribute check below (2026-12-12)
+                if a.name in bad_attrs or a.name in bad_calls: return "imports " + a.name, []
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in bad_calls: return "calls " + n.func.id, []
         elif isinstance(n, ast.Attribute) and n.attr in bad_attrs: return "uses " + n.attr, []
     strat = {"IStrategy"}; found = []  # strategy classes: IStrategy's children in this file, and their children
