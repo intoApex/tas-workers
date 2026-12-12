@@ -43,6 +43,8 @@ check("same coins and wallet as the lab", c["exchange"]["pair_whitelist"] == bas
 check("market orders: the lab's price-side settings are merged in", c["entry_pricing"]["price_side"] == "other" and c["exit_pricing"]["price_side"] == "other" and c["entry_pricing"]["use_order_book"] is True)
 check("the webhook posts both kinds of fill to the collector for this bot", c["webhook"]["url"].endswith("/event/Mkt") and c["webhook"]["entry_fill"]["pair"] == "{pair}" and c["webhook"]["exit_fill"]["profit_ratio"] == "{profit_ratio}")
 check("the base config is not changed", base["dry_run"] is True and "webhook" not in base)
+check("no websocket candle streams (the copies were killed for memory with them on, Dec 10 to 12)", c["exchange"]["enable_ws"] is False and "enable_ws" not in base["exchange"])
+check("4 copies unless RUNNER_MAX says otherwise", hub.MAX_COPIES == int(os.environ.get("RUNNER_MAX", "4")))
 
 # prepare(): the frozen file or nothing
 with tempfile.TemporaryDirectory() as t:

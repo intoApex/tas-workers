@@ -130,6 +130,20 @@ check("one that did not finish last time gets no slower run on top", lab.detail_
 lab.DETAIL_TF = ""
 check("switched off: nothing minute by minute, and no reason to show", lab.detail_plan({"file": "plain.py"}, {}) == (None, None, None))
 
+# admit(): reading and writing files or URLs through pandas, numpy or Freqtrade's helpers is refused (2026-12-12)
+HEAD = "from freqtrade.strategy import IStrategy\nimport pandas as pd\nimport numpy as np\nclass S(IStrategy):\n    def populate_indicators(self, df, md):\n"
+check("a URL read through pandas is refused", lab.admit(HEAD + "        x = pd.read_csv('https://example.com/x.csv')\n        return df\n")[0] == "uses read_csv")
+check("unpickling through pandas is refused", lab.admit(HEAD + "        x = pd.read_pickle('x.pkl')\n        return df\n")[0] == "uses read_pickle")
+check("writing a file through a DataFrame is refused", lab.admit(HEAD + "        df.to_csv('/public/strategy-lab/results.json')\n        return df\n")[0] == "uses to_csv")
+check("writing a file through numpy is refused", lab.admit(HEAD + "        np.save('x', df.values)\n        return df\n")[0] == "uses save")
+check("Freqtrade's own file helper is refused, called by name or through its module",
+      lab.admit("from freqtrade.misc import file_dump_json\n" + HEAD + "        file_dump_json('x.json', {})\n        return df\n")[0] == "imports file_dump_json"
+      and lab.admit("import freqtrade.misc as m\n" + HEAD + "        m.file_dump_json('x.json', {})\n        return df\n")[0] == "uses file_dump_json")
+check("a reader imported under another name is refused", lab.admit("from pandas import read_csv as rc\n" + HEAD + "        x = rc('https://e.com/x')\n        return df\n")[0] == "imports read_csv")
+check("ordinary names imported from Freqtrade still get in", lab.admit("from freqtrade.strategy import IStrategy, IntParameter\nfrom freqtrade.exchange import timeframe_to_minutes\nimport pandas as pd\nclass S(IStrategy):\n    def populate_indicators(self, df, md):\n        return df\n")[0] is None)
+plain = lab.admit(HEAD + "        df['m'] = df['close'].rolling(20).mean()\n        df['r'] = np.where(df['m'] > 0, 1, 0)\n        return df\n")
+check("an ordinary strategy still gets in", plain[0] is None, plain[0])
+
 src = open(os.path.join(REPO, "strategy-lab", "lab.py")).read()
 check("the lab checks for new code between runs, before deciding whether a run is due", src.index("if any(code_changed(p, sig) for p, sig in LOADED.items())") < src.index("if due(last, rev, dt.datetime.utcnow())"))
 check("the reader of what is inside each bot is watched too, so a change to it is loaded", '"inside.py")' in src[src.index("LOADED = {"):src.index("LOADED = {") + 200])

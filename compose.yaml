@@ -45,6 +45,12 @@ services:
     # Three checks on 20 coins over 45 to 85 days at once need room; the daily run itself still runs one backtest at a time.
     mem_limit: 6g
     cpus: 4.0
+    # 2026-12-12 hardening (the lab runs community code): no privilege gain, a process cap, and the default Linux
+    # capabilities it never uses dropped (raw sockets, device files, chroot, file capabilities). It still runs as root
+    # because the data folders on the server belong to root; moving to the image's ftuser needs a chown on the server first.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
+    pids_limit: 2048
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "2"}
@@ -72,6 +78,9 @@ services:
       LAB_CODE_REV: "2"  # bump to run at once with new code (new code alone is loaded by the lab itself between runs)
     mem_limit: 3g  # was 1500m and 1 core on the 4 GB server (2026-12-06)
     cpus: 2.0
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
+    pids_limit: 1024
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "2"}
@@ -94,9 +103,15 @@ services:
       - /srv/tas/public/runner:/public/runner
     environment:
       PYTHONUSERBASE: /home/ftuser/.local
-      RUNNER_MAX: "6"
+      # 4 since 2026-12-12 (was 6): with 6 copies every one was killed by the out-of-memory killer 37 to 90 times between
+      # Dec 10 and Dec 12 (runner/status.json, exit -9). 4 copies of about 300 MB each leave room in 1800m without taking
+      # memory from the labs on the 12 GB server. Websocket candle streams are off too (hub.py config_for).
+      RUNNER_MAX: "4"
     mem_limit: 1800m
     cpus: 1.0
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
+    pids_limit: 512
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "2"}
@@ -120,6 +135,9 @@ services:
       HL_CODE_REV: "2"  # changing the service makes deploy.sh recreate it once; since rev 2 it restarts itself on new code
     mem_limit: 768m
     cpus: 0.5
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
+    pids_limit: 256
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "2"}

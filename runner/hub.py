@@ -30,7 +30,7 @@ PUB = os.environ.get("RUNNER_PUBLIC_DIR", "/public/runner")
 PORT = int(os.environ.get("RUNNER_PORT", "8090"))
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,79}$")              # a Python class name; nothing else reaches a path or a URL
 RECENT = 50                                                       # events per strategy in the public file
-MAX_COPIES = int(os.environ.get("RUNNER_MAX", "6"))               # each copy is a Freqtrade process of about 250 MB
+MAX_COPIES = int(os.environ.get("RUNNER_MAX", "4"))               # each copy is a Freqtrade process of about 250 MB (4 since 2026-12-12)
 STALE_HOURS = 1                                                   # a copy idle longer than this starts over, at the next midnight
 STAGE_ORDER = {"proven_paper": 0, "candidate": 1}
 KEYS = ("pair", "trade_id", "direction", "open_rate", "close_rate", "amount", "stake_amount", "open_date", "close_date",
@@ -154,6 +154,10 @@ def config_for(p, base, market_cfg):
     c["dry_run"] = True
     c["exchange"]["key"] = ""
     c["exchange"]["secret"] = ""
+    # 2026-12-12: no websocket candle streams. Every copy was being killed by the out-of-memory killer (status.json on Dec 12:
+    # 37 to 90 restarts each since Dec 10, exit -9, with "Exception in continuously_async_watch_ohlcv" in the logs before it).
+    # REST polling is enough for 5-minute and 1-hour candles and keeps each copy's memory flat.
+    c["exchange"]["enable_ws"] = False
     c["bot_name"] = f"tas-runner-{p['name']}"
     c["webhook"] = {"enabled": True, "url": f"http://127.0.0.1:{PORT}/event/{p['name']}", "format": "json",
                     "retries": 3, "retry_delay": 1, "timeout": 5,
