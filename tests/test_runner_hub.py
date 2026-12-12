@@ -145,5 +145,24 @@ with tempfile.TemporaryDirectory() as t:
           and d not in " ".join(n["log"]) and not any("INFO" in x for x in n["log"]), n["log"])
     check("no log yet: the code alone", hub.exit_note(os.path.join(t, "none"), 1)["log"] == [] and hub.exit_note(os.path.join(t, "none"), 1)["meaning"] == "exited with an error")
 
+# 2026-12-12 night: memory readouts in status.json, from a fake /proc and cgroup folder
+with tempfile.TemporaryDirectory() as t:
+    proc, cg = os.path.join(t, "proc"), os.path.join(t, "cg")
+    for pid, kb in (("100", 409600), ("101", 51200)):
+        os.makedirs(os.path.join(proc, pid, "task", pid))
+        open(os.path.join(proc, pid, "status"), "w").write(f"Name:\tfreqtrade\nVmRSS:\t   {kb} kB\n")
+        open(os.path.join(proc, pid, "task", pid, "children"), "w").write("101 " if pid == "100" else "")
+    check("a copy's memory counts the process and its children", hub.proc_rss_mb(100, proc) == 450, hub.proc_rss_mb(100, proc))
+    check("a copy that is gone reads as None", hub.proc_rss_mb(999, proc) is None)
+    os.makedirs(cg)
+    for name, v in (("memory.current", str(1700 * 1048576)), ("memory.max", str(2400 * 1048576)), ("memory.peak", str(2399 * 1048576)),
+                    ("memory.events", "low 0\nhigh 0\nmax 12\noom 3\noom_kill 3\n")):
+        open(os.path.join(cg, name), "w").write(v + "\n")
+    m = hub.container_memory(cg)
+    check("the container's use, cap, peak and out-of-memory kills", m == {"used_mb": 1700, "limit_mb": 2400, "peak_mb": 2399, "oom_kills": 3}, m)
+    open(os.path.join(cg, "memory.max"), "w").write("max\n")
+    check("no cap set: limit left out", "limit_mb" not in hub.container_memory(cg))
+    check("no cgroup files: empty, no error", hub.container_memory(os.path.join(t, "none")) == {})
+
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

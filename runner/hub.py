@@ -297,6 +297,51 @@ def touch(path):
         os.utime(path, None)
 
 
+def proc_rss_mb(pid, proc="/proc"):
+    """Resident memory of one copy (the freqtrade process and its direct children), in MB, or None if it can't be read.
+    2026-12-12: after #48 the 4 copies were still killed for memory every 1 to 2 hours, and nothing showed how big each was."""
+    def rss(p):
+        try:
+            for line in open(os.path.join(proc, str(p), "status")):
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) / 1024
+        except (OSError, ValueError, IndexError):
+            return None
+        return None
+    own = rss(pid)
+    if own is None:
+        return None
+    kids = 0.0
+    try:
+        for t in os.listdir(os.path.join(proc, str(pid), "task")):
+            for c in open(os.path.join(proc, str(pid), "task", t, "children")).read().split():
+                kids += rss(c) or 0
+    except OSError:
+        pass
+    return round(own + kids)
+
+
+def container_memory(cg="/sys/fs/cgroup"):
+    """The runner container's memory (cgroup v2): in use now, the cap, the highest since start and how many times the
+    kernel's out-of-memory killer has fired, so status.json shows whether the cap or a copy is the problem."""
+    def read(name):
+        try:
+            return open(os.path.join(cg, name)).read().strip()
+        except OSError:
+            return None
+    out = {}
+    for key, name in (("used_mb", "memory.current"), ("limit_mb", "memory.max"), ("peak_mb", "memory.peak")):
+        v = read(name)
+        if v and v.isdigit():
+            out[key] = round(int(v) / 1048576)
+    ev = read("memory.events") or ""
+    for line in ev.splitlines():
+        k, _, v = line.partition(" ")
+        if k == "oom_kill" and v.isdigit():
+            out["oom_kills"] = int(v)
+    return out
+
+
 _EXIT_SIG = {-9: "killed (SIGKILL: often the server running out of memory)", -15: "stopped (SIGTERM)", 1: "exited with an error", 2: "refused its arguments or config"}
 _EXIT_LINE = re.compile(r"ERROR|CRITICAL|Traceback|Exception|OperationalException|MemoryError|Killed")
 
@@ -350,7 +395,9 @@ def main():
         for n in runs:  # called from the collector's threads too, while the loop below may replace a process: read once, with get
             p = procs.get(n)
             w = waits.get(n)
-            out[n] = {"running": p is not None and p.poll() is None, "since": state[n]["since"], "restarts": state[n]["restarts"],
+            alive = p is not None and p.poll() is None
+            out[n] = {"running": alive, "since": state[n]["since"], "restarts": state[n]["restarts"],
+                      **({"memory_mb": proc_rss_mb(p.pid)} if alive else {}),
                       **({"last_exit": state[n]["last_exit"]} if state[n]["last_exit"] else {}),
                       **({"starts_at": iso(w)} if w else {"record_since": (load_json(os.path.join(runs[n], "started.json"), {}) or {}).get("started")})}
         return out
@@ -359,7 +406,7 @@ def main():
         save_json(os.path.join(PUB, "signals.json"), book.public(status()))
 
     def write_status():
-        save_json(os.path.join(PUB, "status.json"), {"as_of": now(), "offered": names, "running": status(), "refused": refused,
+        save_json(os.path.join(PUB, "status.json"), {"as_of": now(), "offered": names, "running": status(), "memory": container_memory(), "refused": refused,
                                                       "picked_by": "the lab's stages, then records up after stressed costs with both checks passed "
                                                                    f"(up to {MAX_COPIES}), then runner/strategies.json",
                                                       "note": "Paper money only. The hub holds no exchange keys. A new copy starts at 00:00 UTC."})
