@@ -165,6 +165,19 @@ def install_baselines(reg_files):
         if os.path.exists(dest): continue
         shutil.copyfile(f, dest); reg_files[os.path.basename(f)] = "tas-workers:strategy-lab/" + ("baselines-futures/" if FUT else "baselines/") + os.path.basename(f)
 
+# Closed-source files (2026-12-13, owner: the $20 paid run takes closed code). The author sends the file privately; it is put
+# in this folder on the server (inside the lab's own data folder, never in a repo or anything published). It is installed
+# like a baseline, frozen by its SHA-256 like every file, and its source is "closed:<file name>", so the site labels it closed
+# source, shows no link, no run commands and no code summary. Its results and fingerprint are public like every bot's.
+PRIVATE = os.environ.get("LAB_PRIVATE", os.path.join(UD, "private"))
+
+def install_private(reg_files):
+    os.makedirs(os.path.join(UD, "strategies"), exist_ok=True)
+    for f in sorted(glob.glob(os.path.join(PRIVATE, "*.py"))):
+        dest = os.path.join(UD, "strategies", os.path.basename(f))
+        if os.path.exists(dest): continue
+        shutil.copyfile(f, dest); reg_files[os.path.basename(f)] = "closed:" + os.path.basename(f)
+
 def record_hashes(reg):
     """Keep the SHA-256 of every strategy file as first seen. A later mismatch means the file changed, which must not happen."""
     hashes = reg.setdefault("sha256", {})
@@ -1014,6 +1027,7 @@ def run_once():
         if n in reg["strategies"]: strike(reg["strategies"][n], "the lab stopped while it was running")
     reg["running"] = None; save_json(RUNNING, {"running": []})
     install_baselines(reg["files"])
+    install_private(reg["files"])
     runnable = install_league(reg) if FUT else {}
     fetch_sources(reg["files"])
     if FUT: fetch_fut_extra(reg["files"])
@@ -1073,7 +1087,8 @@ def run_once():
              "recursive_ok": meta.get("recursive_ok"), "code_sha256": hashes.get(meta.get("file") or "")}
         if meta.get("recursive_detail"): r["recursive_detail"] = meta["recursive_detail"]
         if meta.get("lookahead_detail"): r["lookahead_detail"] = meta["lookahead_detail"]  # 2026-12-06: why a check is undecided, for the site
-        if meta.get("file"): r["inside"] = inside_of(meta["file"], n)
+        if meta.get("file") and not str(meta.get("source") or "").startswith("closed:"):  # a closed file's summary stays private
+            r["inside"] = inside_of(meta["file"], n)
         if n not in names: r.update(status="not_loadable"); return r
         if meta.get("retired"): r.update(status="retired", error=meta["retired"]); return r
         bdir = slots.get(); running(n, True); t1 = time.time()
