@@ -455,6 +455,9 @@ def main():
         write_status()
         if t - checked >= 600:  # the lab's results move once a day: when its picks change, start again with the new list
             checked = t
+            # 2026-12-14: signals.json was written only at start (before the copies run) and on a fill, so after a quiet
+            # restart it showed every copy as not running with a two-day-old as_of. Refresh it every 10 minutes too.
+            publish()
             want = offered(load_json(os.path.join(LAB_PUB, "results.json"), {}) or {})
             if want != names:
                 log("the lab's picks changed:", names, "->", want, "| restarting")
