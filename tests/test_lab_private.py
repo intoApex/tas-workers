@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as t:
           lab.PRIVATE.startswith(lab.UD) and os.environ.get("LAB_PRIVATE") is None)
 
 src = open(os.path.join(REPO, "strategy-lab", "lab.py")).read()
-check("results skip the code summary for closed files", 'not str(meta.get("source") or "").startswith("closed:")' in src)
+check("results skip the code summary for closed files (and sealed ones, 2026-12-18)", 'not str(meta.get("source") or "").startswith(("closed:", "sealed:"))' in src)
 
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

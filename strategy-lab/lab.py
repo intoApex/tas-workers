@@ -178,6 +178,204 @@ def install_private(reg_files):
         if os.path.exists(dest): continue
         shutil.copyfile(f, dest); reg_files[os.path.basename(f)] = "closed:" + os.path.basename(f)
 
+# Strategies people describe, and sealed runs (2026-12-18, owner: tradingagentstack.com/submit-strategy/ takes a plain-words
+# description that we build into a Freqtrade file, and a sealed run is $39 for 30 days). sealbox.py, run by the lab-intake
+# service (the only holder of the key, no network, no third-party code), puts each opened bundle for this lab's board in
+# INTAKE. The lab then:
+#   - gives each bundle one quick check between daily runs: the lab's 45-day backtest on its 20 coins, the result after costs,
+#     holding the coins (plainly and with the strategy's own exposure), 1,000 random-entry twins (the placebo) and Freqtrade's
+#     lookahead analysis. The answer goes only to the bundle's private address, PUB/intake/<token>.json (the server lists no
+#     folders), for the build session to answer the author with. A check on past prices is a hint, never a record: it puts
+#     nothing on a board.
+#   - starts a public or free run when the build session commits the file to described/ (or described-futures/) once its author
+#     has paid or said yes: from its first run it is an open bot like any other, with a link to its code.
+#   - starts a sealed run when its ref is in intake/sealed.json. Its code stays private (source "sealed:<file>"). While it is
+#     sealed its results go only to PUB/sealed/<token>.json: results.json, the trade lists and the curves leave it out. Its
+#     fingerprint (the code's SHA-256), first day, board and opaque account are public from its first run in
+#     PUB/sealed/registry.json, so the start can't be moved later. Unsealing (a date in sealed.json) puts the whole record in
+#     results.json from its first day, as closed source, with the number of sealed runs its account has had.
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOARD = "futures" if FUT else "spot"
+INTAKE = os.path.join(UD, "intake")                    # opened bundles, written by the lab-intake service (sealbox.py)
+INTAKE_STATE = os.path.join(UD, "intake-state.json")   # which bundles were checked, and how it went
+SEALED_LIST = os.environ.get("LAB_SEALED_LIST", os.path.join(HERE, "intake", "sealed.json"))
+DESCRIBED = os.environ.get("LAB_DESCRIBED", os.path.join(HERE, "described-futures" if FUT else "described"))
+CHECK_DIR = os.path.join(UD, "intake-check")           # one folder per quick check, removed when it ends
+SEALED_PRIVATE = os.path.join(UD, "sealed-results.json")  # the last results of runs still sealed, kept on the server
+INTAKE_TRIES = 2
+
+def intake_bundles():
+    """The opened bundles for this lab's board, by ref."""
+    out = {}
+    for p in sorted(glob.glob(os.path.join(INTAKE, "S-*.json"))):
+        if p.endswith(".error.json"): continue
+        try: b = json.load(open(p))
+        except Exception: continue
+        if b.get("board") == BOARD and b.get("ref") and b.get("token") and b.get("code"): out[b["ref"]] = b
+    return out
+
+def sealed_list():
+    """intake/sealed.json: {ref: {"account": "A-...", "board": "spot" or "futures", "unseal": null or "YYYY-MM-DD"}}."""
+    try: d = json.load(open(SEALED_LIST))
+    except Exception: return {}
+    return {k: v for k, v in d.items() if isinstance(v, dict) and not k.startswith("_")}
+
+def install_described(reg_files):
+    """Files we wrote from someone's description, committed to described/ once their public or free run starts. Read like a
+    community file before they are copied in, and never replaced once there."""
+    os.makedirs(os.path.join(UD, "strategies"), exist_ok=True)
+    for f in sorted(glob.glob(os.path.join(DESCRIBED, "*.py"))):
+        dest = os.path.join(UD, "strategies", os.path.basename(f))
+        if os.path.exists(dest): continue
+        why, _ = admit(open(f, errors="ignore").read())
+        if why: log("described file not admitted:", os.path.basename(f), why); continue
+        shutil.copyfile(f, dest); reg_files[os.path.basename(f)] = "tas-workers:strategy-lab/" + os.path.basename(DESCRIBED) + "/" + os.path.basename(f)
+
+def install_sealed(reg):
+    """Sealed runs named in sealed.json whose bundle this lab has: installed once, never replaced, source "sealed:<file>"."""
+    bundles = intake_bundles(); sealed = reg.setdefault("sealed", {})
+    os.makedirs(os.path.join(UD, "strategies"), exist_ok=True)
+    started = {v.get("ref") for v in sealed.values()}
+    for ref, s in sorted(sealed_list().items()):
+        b = bundles.get(ref)
+        if ref in started or not b or b.get("plan") != "sealed" or s.get("board", BOARD) != BOARD: continue
+        dest = os.path.join(UD, "strategies", b["file"])
+        if os.path.exists(dest) or b["class"] in class_files(): log("sealed run not started, its name is taken:", ref); continue
+        why, found = admit(b["code"])
+        if why or b["class"] not in found: log("sealed run not started:", ref, why or "no such class"); continue
+        open(dest, "wb").write(b["code"].encode("utf-8"))
+        reg.setdefault("files", {})[b["file"]] = "sealed:" + b["file"]
+        sealed[b["class"]] = {"ref": ref, "token": b["token"], "account": b.get("account") or s.get("account"), "file": b["file"]}
+        log("sealed run installed:", ref)
+
+def sealed_hidden(reg):
+    """The lab's sealed bots that are not unsealed: their results stay private."""
+    sl = sealed_list()
+    return {n for n, s in (reg.get("sealed") or {}).items() if not (sl.get(s.get("ref")) or {}).get("unseal")}
+
+def private_sealed():
+    try: return json.load(open(SEALED_PRIVATE))
+    except Exception: return {}
+
+def split_sealed(reg, results):
+    """Leaves runs still sealed out of the public results. An unsealed run is shown as closed source with its sealed facts."""
+    sl = sealed_list(); hidden = sealed_hidden(reg); out = []
+    for r in results:
+        s = (reg.get("sealed") or {}).get(r["strategy"])
+        if s and r["strategy"] in hidden: continue
+        if s:
+            acct = s.get("account")
+            r["source"] = "closed:" + s["file"]
+            r["sealed"] = {"started": r.get("added"), "unsealed": sl[s["ref"]]["unseal"], "account": acct,
+                           "account_sealed_runs": sum(1 for v in sl.values() if acct and v.get("account") == acct)}
+        out.append(r)
+    return out
+
+def publish_sealed(reg, results, sealed_curves, today):
+    """Each run still sealed: its report at PUB/sealed/<token>.json (private address). Every sealed run: a line in the public
+    registry, PUB/sealed/registry.json, from its first run on."""
+    sl = sealed_list(); by = {r["strategy"]: r for r in results}; hashes = reg.get("sha256") or {}
+    runs, keep = [], {}
+    for n, s in sorted((reg.get("sealed") or {}).items()):
+        added = (reg.get("strategies", {}).get(n) or {}).get("added")
+        if not added: continue
+        unseal = (sl.get(s["ref"]) or {}).get("unseal")
+        fp = hashes.get(s["file"])
+        runs.append({"fingerprint": fp, "started": added, "board": BOARD, "account": s.get("account"), "unsealed": unseal or None,
+                     **({"strategy": n} if unseal else {})})
+        r = by.get(n)
+        if r is not None and not unseal:
+            keep[n] = r
+            save_json(os.path.join(PUB, "sealed", s["token"] + ".json"), {
+                "ref": s["ref"], "strategy": n, "fingerprint": fp, "started": added, "board": BOARD, "as_of": str(today),
+                "about": ("A sealed Strategy Lab run: the same daily forward test as every bot, kept private until its owner unseals it. "
+                          "Paper money, no real orders. Unsealing publishes the whole record from its first day."),
+                "result": r, "curve": sealed_curves.get(n)})
+    save_json(SEALED_PRIVATE, keep)
+    save_json(os.path.join(PUB, "sealed", "registry.json"), {"as_of": str(today), "board": BOARD, "about": (
+        "Every sealed Strategy Lab run on this board, public from its first day: the SHA-256 of its frozen code, the day it started, "
+        "and an opaque id for the account that paid for it (never a name or an email), so a start can't be moved later and an owner "
+        "can't show only the sealed runs that worked. Results stay private until the owner unseals the run; then its whole record is "
+        "in results.json from the day it started."), "runs": runs})
+
+def quick_check(b, today, end):
+    """One bundle's quick check (see above). Returns the answer published at its private address."""
+    fp = hashlib.sha256(b["code"].encode("utf-8")).hexdigest()
+    out = {"ref": b["ref"], "plan": b.get("plan"), "board": BOARD, "strategy": b["class"], "fingerprint": fp,
+           "checked_at": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z",
+           "about": ("A quick check on past prices, before the strategy runs forward: a hint, not a record. Paper money on the lab's "
+                     "20 coins and rules ($1,000 wallet, 5 open trades, exchange fees), replayed candle by candle.")}
+    why, found = admit(b["code"])
+    if why or b["class"] not in found:
+        return dict(out, status="not_admitted", reason=why or f"no strategy class named {b['class']} in the file")
+    taken = class_files().get(b["class"])
+    if taken and code_sig(os.path.join(UD, "strategies", taken)) != fp:
+        return dict(out, status="name_taken", reason=f"the lab already runs another strategy class named {b['class']}")
+    folder = os.path.join(CHECK_DIR, b["ref"]); shutil.rmtree(folder, ignore_errors=True); os.makedirs(folder)
+    open(os.path.join(folder, b["file"]), "wb").write(b["code"].encode("utf-8"))
+    n = b["class"]; start = end - dt.timedelta(days=BACKTEST_DAYS)
+    try:
+        bt = backtest(n, start, end=end, keep=True, bdir=os.path.join(folder, "bt"), spath=folder)
+        raw = bt.pop("_raw", None)
+        if bt.get("status") != "ok" or raw is None:
+            return dict(out, status=bt.get("status") or "error", reason=bt.get("error") or "the backtest gave no result")
+        market = bool(bt.get("orders_note")); pairs = lab_pairs(); w = float(raw.get("starting_balance") or 1000.0)
+        usd = lambda p: None if p is None else round(w * (1 + float(p)), 2)
+        res = {"status": "ok", "window": {"from": str(start), "to": str(end), "days": BACKTEST_DAYS}, "timeframe": bt.get("timeframe"),
+               "trades": bt.get("trades"), "wallet_usd": w, "worth_usd": usd(bt.get("profit_total")),
+               "holding_usd": usd(bt.get("market_change")), "max_drawdown": bt.get("max_drawdown_marked") or bt.get("max_drawdown"),
+               "winrate": bt.get("winrate"),
+               **{k: bt[k] for k in ("orders_note", "timeframe_note", "callback_errors", "leverage", "liquidations", "shorts", "funding_fees") if k in bt}}
+        try:
+            costs = realism.cost_model(COST_DIR); ticks = realism.fetch_ticks(pairs, FUT, COST_DIR)
+            candles = realism.Candles(os.path.join(UD, "data", "binance"), FUT)
+            checked = realism.check_fills(raw, ticks, candles, market)
+            ac = realism.after_costs(raw, costs, ticks, candles, market, checked=checked)
+            if ac: res.update(after_costs_usd=usd(ac.get("profit_total")), stressed_usd=usd(ac.get("profit_total_stressed")))
+            mh = realism.matched_holding(raw, candles, pairs)
+            if mh: res.update(holding_matched_usd=usd(mh["holding_matched"]), avg_exposure=mh["avg_exposure"])
+            res["twins"] = realism.twins(n, raw, candles, day=str(today)) or {"note": "fewer than 5 trades to compare with random entries"}
+        except Exception as e:
+            res["realism_error"] = repr(e)[:200]
+        v, d = la_run(n, end - dt.timedelta(days=LA_WINDOWS[0]), end, lab_pairs(), market, os.path.join(folder, "lookahead.csv"), spath=folder)
+        res["lookahead"] = "flagged" if v is True else "clean" if v is False else "not_run"
+        res["lookahead_detail"] = dict(d, window_days=LA_WINDOWS[0])
+        return dict(out, **res)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+def intake_round(deadline):
+    """Quick checks between daily runs, one bundle at a time. True if it did one (call again at once), False if none is waiting
+    or there is no time before the next run. A try counts before it runs, so a check that brings the lab down cannot loop."""
+    errs = {}
+    for p in glob.glob(os.path.join(INTAKE, "S-*.error.json")):  # bundles the intake service could not open: refs only
+        try: e = json.load(open(p)); errs[e["ref"]] = e.get("error")
+        except Exception: pass
+    if errs or os.path.exists(os.path.join(PUB, "intake", "errors.json")):
+        save_json(os.path.join(PUB, "intake", "errors.json"), {"board": BOARD, "about": "Sealed files the lab could not open, by ref.", "refs": errs})
+    if time.time() + 2 * BT_TIMEOUT + 300 > deadline: return False
+    try: st = json.load(open(INTAKE_STATE))
+    except Exception: st = {}
+    bundles = intake_bundles(); todo = []
+    for ref, b in sorted(bundles.items()):
+        s = st.get(ref) or {}
+        if s.get("envelope") != b.get("envelope_sha256"): s = st[ref] = {"envelope": b.get("envelope_sha256"), "tries": 0}
+        if not s.get("status"): todo.append(b)
+    if not todo: return False
+    b = todo[0]; s = st[b["ref"]]; today = dt.datetime.utcnow().date()
+    if s.get("tries", 0) >= INTAKE_TRIES:
+        res = {"ref": b["ref"], "board": BOARD, "strategy": b.get("class"), "status": "error",
+               "reason": f"the check stopped {INTAKE_TRIES} times before it finished", "fingerprint": hashlib.sha256(b["code"].encode("utf-8")).hexdigest()}
+    else:
+        s["tries"] = s.get("tries", 0) + 1; save_json(INTAKE_STATE, st)
+        try: res = quick_check(b, today, check_end(load_reg()))
+        except Exception as e:
+            res = {"ref": b["ref"], "board": BOARD, "strategy": b.get("class"), "status": "error", "reason": "the check failed: " + repr(e)[:200]}
+    save_json(os.path.join(PUB, "intake", b["token"] + ".json"), res)
+    st[b["ref"]].update(status=res["status"], at=str(today), fingerprint=res.get("fingerprint")); save_json(INTAKE_STATE, st)
+    log("quick check", b["ref"], res["status"])
+    return True
+
 def record_hashes(reg):
     """Keep the SHA-256 of every strategy file as first seen. A later mismatch means the file changed, which must not happen."""
     hashes = reg.setdefault("sha256", {})
@@ -441,19 +639,20 @@ def wants_market(why):
     """The refusal a strategy with market orders gets from a config priced for limit orders ("same" side of the book)."""
     return bool(why) and why.startswith("Market ") and "price_side" in why
 
-def backtest(name, start, tf=None, market=False, end=None, keep=False, detail=None, bdir=None, timeout=None):
+def backtest(name, start, tf=None, market=False, end=None, keep=False, detail=None, bdir=None, timeout=None, spath=None):
     """One Freqtrade backtest. detail: a finer timeframe to settle each candle with ("1m"), or None. bdir: the folder its
-    result goes to (one per worker when several run at once). timeout: seconds, BT_TIMEOUT if None."""
+    result goes to (one per worker when several run at once). timeout: seconds, BT_TIMEOUT if None. spath: another folder
+    to find the strategy in (a quick check, 2026-12-18), or None for the lab's own strategies."""
     timeout = timeout or BT_TIMEOUT
     if bdir: os.makedirs(bdir, exist_ok=True)
     code, out = sh(["freqtrade", "backtesting", "-c", CFG] + (["-c", MARKET_CFG] if market else [])
                    + ["--userdir", UD, "--strategy", name,
                       "--timerange", start.strftime("%Y%m%d") + "-" + (end.strftime("%Y%m%d") if end else ""), "--export", "trades", "--cache", "none"]
                    + (["--timeframe", tf] if tf else []) + (["--timeframe-detail", detail] if detail else [])
-                   + (["--backtest-directory", bdir] if bdir else []), timeout)
+                   + (["--backtest-directory", bdir] if bdir else []) + (["--strategy-path", spath] if spath else []), timeout)
     if detail and code != 124 and "Detail timeframe must be smaller" in (out or ""):
         # it runs on candles as fine as the detail: run it as it is, and remember why it was not settled minute by minute
-        return dict(backtest(name, start, tf, market, end, keep, None, bdir, timeout), detail_note="it runs on 1-minute candles already")
+        return dict(backtest(name, start, tf, market, end, keep, None, bdir, timeout, spath), detail_note="it runs on 1-minute candles already")
     if code == 124: return {"status": "timeout", "error": f"did not finish in {timeout} seconds"}
     if code < 0: return {"status": "killed", "error": "stopped by the system, most likely for using too much memory"}
     why = refusal(out)
@@ -462,11 +661,11 @@ def backtest(name, start, tf=None, market=False, end=None, keep=False, detail=No
         # either way; the note travels with the result so the site can show the same extra config in "run it yourself".
         # Of the 18 strategies this hid, 15 set market orders (13 in their own class, 2 through a parent class), one
         # sets a stoploss of 0, and two were not explained by reading their files: their reason is in the next run's data.
-        if not market and wants_market(why): return backtest(name, start, tf, True, end, keep, detail, bdir, timeout)
+        if not market and wants_market(why): return backtest(name, start, tf, True, end, keep, detail, bdir, timeout, spath)
         return {"status": "error", "error": "Freqtrade will not run this strategy with the lab's settings: " + why}
     if code != 0:
         if not tf and "Timeframe needs to be set" in out:  # example strategies that leave the timeframe to the user
-            return dict(backtest(name, start, "5m", market, end, keep, detail, bdir, timeout), timeframe_note="not set by the strategy; run on 5m")
+            return dict(backtest(name, start, "5m", market, end, keep, detail, bdir, timeout, spath), timeframe_note="not set by the strategy; run on 5m")
         if not FUT and "can_short" in out:  # the spot lab lists futures-only strategies but does not run them
             return {"status": "not_spot", "error": "futures-only strategy (it needs shorting); the lab runs spot"}
         log("backtest error", name, out[-600:])
@@ -499,7 +698,7 @@ LA_DETAIL = {}  # the last lookahead-analysis row: what it found (biased signals
 def _range(start, end):
     return start.strftime("%Y%m%d") + "-" + (end.strftime("%Y%m%d") if end else "")
 
-def la_run(name, start, end=None, pairs=None, market=False, out_csv="/tmp/lookahead.csv"):
+def la_run(name, start, end=None, pairs=None, market=False, out_csv="/tmp/lookahead.csv", spath=None):
     """Freqtrade's lookahead analysis of one strategy from `start` to `end` (whole UTC days; open-ended when end is None)
     on `pairs`. Returns (True if it reads candles that had not closed yet, False if not, None if Freqtrade could not
     decide; its row: signals checked, biased signals and indicators, or why it could not decide). Safe to run several at
@@ -508,7 +707,7 @@ def la_run(name, start, end=None, pairs=None, market=False, out_csv="/tmp/lookah
     detail = {}
     code, out = sh(["freqtrade", "lookahead-analysis", "-c", CFG] + (["-c", MARKET_CFG] if market else [])
                    + ["--userdir", UD, "--strategy", name, "--timerange", _range(start, end), "-p", *(pairs or LA_PAIRS),
-                      "--lookahead-analysis-exportfilename", out_csv], BT_TIMEOUT)
+                      "--lookahead-analysis-exportfilename", out_csv] + (["--strategy-path", spath] if spath else []), BT_TIMEOUT)
     if os.path.exists(out_csv):
         for row in csv.DictReader(open(out_csv)):
             if row.get("strategy") == name or len(row) and name in json.dumps(row):
@@ -791,6 +990,7 @@ def lookahead_backlog(deadline):
     if new_check_round(reg): save_json(REG, reg)
     try: prev = {r["strategy"]: r for r in json.load(open(os.path.join(PUB, "results.json"))).get("results", [])}
     except Exception: prev = {}
+    prev.update(private_sealed())  # runs still sealed get their checks too (2026-12-18)
     live = lambda n, m: not m.get("retired") and (prev.get(n) or {}).get("status") == "ok"
     la = [("lookahead", n) for n, m in strategies.items()
           if m.get("lookahead_bias") is None and m.get("lookahead_tries", 0) < LOOKAHEAD_TRIES and live(n, m)]
@@ -1028,6 +1228,8 @@ def run_once():
     reg["running"] = None; save_json(RUNNING, {"running": []})
     install_baselines(reg["files"])
     install_private(reg["files"])
+    install_described(reg["files"])
+    install_sealed(reg)
     runnable = install_league(reg) if FUT else {}
     fetch_sources(reg["files"])
     if FUT: fetch_fut_extra(reg["files"])
@@ -1071,6 +1273,8 @@ def run_once():
     dstats, phases, curves = {}, {}, []
     try: prev = {x["strategy"]: x for x in json.load(open(os.path.join(PUB, "results.json"))).get("results", [])}
     except Exception: prev = {}
+    prev.update(private_sealed())  # runs still sealed are not in results.json (2026-12-18)
+    hidden = sealed_hidden(reg); sealed_curves = {}
     import queue, threading
     from concurrent.futures import ThreadPoolExecutor
     lock = threading.Lock(); slots = queue.Queue(); now_running = set()
@@ -1087,7 +1291,7 @@ def run_once():
              "recursive_ok": meta.get("recursive_ok"), "code_sha256": hashes.get(meta.get("file") or "")}
         if meta.get("recursive_detail"): r["recursive_detail"] = meta["recursive_detail"]
         if meta.get("lookahead_detail"): r["lookahead_detail"] = meta["lookahead_detail"]  # 2026-12-06: why a check is undecided, for the site
-        if meta.get("file") and not str(meta.get("source") or "").startswith("closed:"):  # a closed file's summary stays private
+        if meta.get("file") and not str(meta.get("source") or "").startswith(("closed:", "sealed:")):  # a closed or sealed file's summary stays private
             r["inside"] = inside_of(meta["file"], n)
         if n not in names: r.update(status="not_loadable"); return r
         if meta.get("retired"): r.update(status="retired", error=meta["retired"]); return r
@@ -1129,12 +1333,15 @@ def run_once():
                 live = run_bt(added, keep=True)
                 raw = live.pop("_raw", None)
                 if raw is not None:
-                    live.update(exposure(raw) or {}); save_trades(n, raw, "live since " + meta["added"])
+                    live.update(exposure(raw) or {})
+                    if n not in hidden: save_trades(n, raw, "live since " + meta["added"])
                     kept = {}
                     r["realism"] = realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today, kept)
                     try:
                         c = curve_of(n, raw, kept.get("adj"), candles, pairs, r.get("code_sha256"), today)
-                        with lock: curves.append(c)
+                        with lock:
+                            if n in hidden: sealed_curves[n] = {"daily": c.get("daily"), "last": c.get("last")}
+                            else: curves.append(c)
                     except Exception as e: log("curve not worked out for", n, repr(e)[:200])
                     if meta["added"] not in phases:
                         try: ph = realism.month_phases(candles, pairs, int(raw["backtest_start_ts"]), int(raw["backtest_end_ts"]))
@@ -1182,6 +1389,9 @@ def run_once():
             for n, v in pool.map(copy_gap, jobs):
                 by[n]["live_copy"] = v; log("live copy", n, v.get("gap_points"), v.get("status") or "")
     luck = finish_realism(results, dstats, phases)
+    try: publish_sealed(reg, results, sealed_curves, today)
+    except Exception as e: log("sealed runs not published:", repr(e)[:200])
+    results = split_sealed(reg, results)  # from here on, only what may be public
     save_json(os.path.join(PUB, "costs.json"), costs_public(costs, ticks, today))
     try: save_curves(curves, today)
     except Exception as e: log("curves not saved:", repr(e)[:200])
@@ -1189,7 +1399,7 @@ def run_once():
     league = run_league(reg, names, runnable, today) if FUT and league_seasons() else {}
     save_json(REG, reg)
     summary = {"at": dt.datetime.utcnow().isoformat() + "Z", "strategies": len(results), "freqtrade_version": ft_version(),
-               "league_bots": sum(len(v["bots"]) for v in league.values()),
+               "league_bots": sum(len(v["bots"]) for v in league.values()), "sealed_running": len(hidden),
                "ok": sum(r.get("status") == "ok" for r in results), "live_days": max([r.get("days_live", 0) for r in results] or [0]),
                "errors": sum(r.get("status") == "error" for r in results), "retired": sum(r.get("status") == "retired" for r in results),
                "timeouts": sum(r.get("status") in ("timeout", "killed") for r in results),
@@ -1253,7 +1463,10 @@ if __name__ == "__main__":
                 log("run failed:", repr(e))
                 save_json(os.path.join(PUB, "status.json"), {"at": dt.datetime.utcnow().isoformat() + "Z", "run_failed": repr(e)[:600]})
                 time.sleep(3600)
-        elif LOOKAHEAD_BETWEEN:
-            try: worked = lookahead_backlog(next_run_epoch())
-            except Exception as e: log("lookahead between runs failed:", repr(e)[:300])
+        else:
+            try: worked = intake_round(next_run_epoch())  # quick checks of new strategies first (2026-12-18)
+            except Exception as e: log("intake round failed:", repr(e)[:300])
+            if not worked and LOOKAHEAD_BETWEEN:
+                try: worked = lookahead_backlog(next_run_epoch())
+                except Exception as e: log("lookahead between runs failed:", repr(e)[:300])
         if not worked: time.sleep(300)
