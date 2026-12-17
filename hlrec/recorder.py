@@ -14,6 +14,11 @@ these markets has to be kept as it happens. This keeps it, so the lab can replay
   - Order books: every SAMPLE_EVERY seconds, the cost of crossing each market's book for orders of several sizes, in the
     same rows as the lab's Binance samples (strategy-lab/realism.py), for a cost model on Hyperliquid.
 
+  - CME reopens (2026-12-17): the builder markets that track CME futures still closing each day (natural gas, WTI, Brent,
+    copper: PINNED) are always kept, whatever their volume, and around each CME reopen (18:00 New York, Sunday to
+    Thursday) their books are sampled every REOPEN_EVERY seconds into reopen-books-<day>.jsonl, so the lab can price a
+    trade at the reopen from the real book. First strategy idea it serves: the weekend and daily reopen of natural gas.
+
 No keys, public endpoints only. Raw data stays on the server; /public/hl-recorder/status.json says what is kept.
 Tests, no network: python3 tests/test_hl_recorder.py
 """
@@ -31,6 +36,9 @@ STOCK_TOP = int(os.environ.get("HL_STOCK_TOP", "15"))
 TFS = ["1m", "5m", "15m", "1h", "4h", "1d"]
 DOWNLOAD_EVERY = 12 * 3600   # 1-minute candles reach back about 3.5 days on Hyperliquid: twice a day leaves no holes
 SAMPLE_EVERY = 900
+PINNED = [c for c in os.environ.get("HL_PINNED", "xyz:NATGAS,xyz:CL,xyz:BRENTOIL,xyz:COPPER").split(",") if c]
+REOPEN_EVERY = int(os.environ.get("HL_REOPEN_EVERY", "10"))   # seconds between book samples around a CME reopen
+REOPEN_BEFORE, REOPEN_AFTER = 10 * 60, 10 * 60                # the window: 10 minutes either side of the reopen
 UA = {"User-Agent": "tradingagentstack.com hl recorder (+https://tradingagentstack.com/methodology/)", "Content-Type": "application/json"}
 
 
@@ -81,22 +89,25 @@ def candidates(markets):
     return out
 
 
-def pick(markets, prev, crypto_top=CRYPTO_TOP, dex=STOCK_DEX, dex_top=STOCK_TOP):
-    """The markets to record: every one recorded before that is still listed, plus the most-traded crypto perps and the
-    most-traded markets of `dex`, up to the two caps. Pure. Each: {"symbol", "coin", "kind", "dex", "quote"}."""
+def pick(markets, prev, crypto_top=CRYPTO_TOP, dex=STOCK_DEX, dex_top=STOCK_TOP, pinned=None):
+    """The markets to record: every one recorded before that is still listed, the pinned ones (PINNED), plus the most-traded
+    crypto perps and the most-traded markets of `dex`, up to the two caps (pinned markets don't count toward them). Pure. Each: {"symbol", "coin", "kind", "dex", "quote"}."""
     rows = candidates(markets)
     listed = {r[3]: r for r in rows}
     keep = [p for p in (prev or []) if p.get("symbol") in listed]
     have = {p["symbol"] for p in keep}
 
     def add(sel, cap):
-        n = sum(1 for p in keep if p["kind"] == sel[0][0]) if sel else 0
+        n = sum(1 for p in keep if p["kind"] == sel[0][0] and not p.get("pinned")) if sel else 0
         for kind, d, coin, sym, quote, _ in sel:
             if n >= cap:
                 break
             if sym in have:
                 continue
             keep.append({"symbol": sym, "coin": coin, "kind": kind, "dex": d, "quote": quote}); have.add(sym); n += 1
+    for kind, d, coin, sym, quote, _ in rows:  # pinned markets first, outside the caps
+        if coin in (pinned or ()) and sym not in have:
+            keep.append({"symbol": sym, "coin": coin, "kind": kind, "dex": d, "quote": quote, "pinned": True}); have.add(sym)
     add(sorted((r for r in rows if r[0] == "crypto"), key=lambda r: -r[5]), crypto_top)
     add(sorted((r for r in rows if r[0] == "stock_dex" and r[1] == dex), key=lambda r: -r[5]), dex_top)
     return keep
@@ -158,7 +169,38 @@ def book_of(raw, symbol, t):
     return realism.book_row(symbol, side(levels[0]), side(levels[1]), t)
 
 
-def sample(chosen, now=None):
+def _nth_sunday(year, month, n):
+    first = dt.date(year, month, 1)
+    return first + dt.timedelta(days=(6 - first.weekday()) % 7 + 7 * (n - 1))
+
+
+def ny_offset(day):
+    """New York's UTC offset in hours on a date: -4 from the second Sunday of March to the first Sunday of November, else -5.
+    Pure (no time-zone database needed in the image)."""
+    return -4 if _nth_sunday(day.year, 3, 2) <= day < _nth_sunday(day.year, 11, 1) else -5
+
+
+def reopens(now):
+    """CME's energy and metals reopen times (18:00 New York, Sunday to Thursday) from the day before to the day after `now`,
+    as Unix seconds. Pure."""
+    out = []
+    d0 = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
+    for k in (-1, 0, 1):
+        d = d0 + dt.timedelta(days=k)
+        if d.weekday() in (6, 0, 1, 2, 3):  # Sunday to Thursday evenings
+            out.append(int(dt.datetime(d.year, d.month, d.day, 18 - ny_offset(d), tzinfo=dt.timezone.utc).timestamp()))
+    return out
+
+
+def in_reopen_window(now):
+    """The reopen time if `now` is within REOPEN_BEFORE before or REOPEN_AFTER after one, else None. Pure."""
+    for r in reopens(now):
+        if r - REOPEN_BEFORE <= now <= r + REOPEN_AFTER:
+            return r
+    return None
+
+
+def sample(chosen, now=None, prefix="books"):
     """One sample of every chosen market's book, appended to that day's file. Returns the number read."""
     now = int(now or time.time())
     day = dt.datetime.fromtimestamp(now, dt.timezone.utc).strftime("%Y-%m-%d")
@@ -173,7 +215,7 @@ def sample(chosen, now=None):
         time.sleep(0.2)
     if rows:
         os.makedirs(os.path.join(UD, "costs"), exist_ok=True)
-        with open(os.path.join(UD, "costs", f"books-{day}.jsonl"), "a") as f:
+        with open(os.path.join(UD, "costs", f"{prefix}-{day}.jsonl"), "a") as f:
             for r in rows:
                 f.write(json.dumps(r) + "\n")
     return len(rows)
@@ -212,12 +254,21 @@ def main():
         try:
             if t - last_pick >= 6 * 3600 or not chosen:
                 ex = ccxt.hyperliquid({"enableRateLimit": True})
-                chosen = pick(ex.load_markets(), chosen)
+                chosen = pick(ex.load_markets(), chosen, pinned=PINNED)
                 state["markets"] = chosen; state["picked_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
                 save_json(os.path.join(UD, "recorder-state.json"), state); last_pick = t
                 log("markets:", len(chosen), "|", ", ".join(p["symbol"] for p in chosen)[:300])
         except Exception as e:
             log("market list failed:", repr(e)[:200]); last_pick = t - 6 * 3600 + 900
+        r = in_reopen_window(t)
+        if r and chosen:  # around a CME reopen: the pinned markets' books every REOPEN_EVERY seconds, then back to normal
+            pins = [p for p in chosen if p.get("coin") in PINNED]
+            n = 0
+            while pins and time.time() <= r + REOPEN_AFTER:
+                n += sample(pins, prefix="reopen-books"); time.sleep(max(1, REOPEN_EVERY - 1))
+            state["last_reopen"] = {"reopen": dt.datetime.fromtimestamp(r, dt.timezone.utc).isoformat(), "books": n,
+                                    "markets": [p["coin"] for p in pins]}
+            log("reopen", state["last_reopen"]); t = time.time()
         if chosen and t - last_sample >= SAMPLE_EVERY:
             last_sample = t
             state["last_sample"] = {"at": dt.datetime.now(dt.timezone.utc).isoformat(), "books": sample(chosen)}
@@ -234,6 +285,7 @@ def main():
                           "later: the most-traded crypto perps and the stock dex's most-traded markets. Raw data stays on the server."),
                 "stock_dex": STOCK_DEX, "markets": chosen, "picked_at": state.get("picked_at"),
                 "last_sample": state.get("last_sample"), "last_download": state.get("last_download"),
+                "pinned": PINNED, "last_reopen": state.get("last_reopen"),
                 "candles": last_candles(chosen)})
         except Exception as e:
             log("status not written:", repr(e)[:160])
