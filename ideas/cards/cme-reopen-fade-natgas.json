@@ -1,0 +1,25 @@
+{
+ "id": "cme-reopen-fade-natgas",
+ "title": "Natural gas: fade the perp's last half hour into the CME reopen",
+ "added": "2026-12-17",
+ "status": "screening",
+ "source": {
+  "kind": "x_post",
+  "url": "https://x.com/Banlife_eth/status/2133568769007972828",
+  "author": "@Banlife_eth",
+  "note": "His version (Dec 17, 2026): the last minutes before the Sunday reopen called the first 1-minute candle about 95% of the time, traded at 20x on Kraken's prop challenge (0.004% fee, a simulated order book) until Kraken removed natural gas. Idea credited to him; this card tests the general effect on a real order book."
+ },
+ "mechanism": "CME natural gas futures stop for an hour every weekday evening (17:00 to 18:00 New York) and all weekend. Hyperliquid's natural gas perp (xyz:NATGAS) keeps trading on its own order flow while CME is shut; at the reopen its price is pulled back to CME's first trades, so a drift it made on its own tends to be given back in the first minutes.",
+ "who_loses": "Traders who chase the perp's move while CME is shut and are caught by the snap back at the reopen.",
+ "venue": "hyperliquid",
+ "market": "xyz:NATGAS",
+ "trigger": {"type": "clock", "times": "cme_reopen", "lookback_min": 30, "min_move_pct": 0.1, "side": "fade", "hold_min": 5},
+ "cost_pct_round_trip": 0.1,
+ "kill": "After 30 reopens: gross edge under the 0.1% round-trip cost, or the same rule at other hours of the same days does as well. Also dead if the recorder's 10-second books show the reopen can't be filled near the last price.",
+ "first_look": {
+  "date": "2026-12-17",
+  "data": "Hyperliquid's own 5-minute candles, Nov 30 to Dec 16, 2026 (13 reopens), read from its public API",
+  "result": "Fading the last 30 minutes' move won 11 of 13 reopens, +0.20% a trade before costs (10 with a move of 0.1% or more: 9 won, +0.24%). The same rule at the same minute of the other hours of those days (280 times): 143 won, +0.02%. WTI (xyz:CL) and copper (xyz:COPPER) at the same reopen showed nothing (8 and 5 of 13, about 0%). 13 events is a hint, not evidence; 4 markets were looked at, so it counts as 4 tries."
+ },
+ "next": "Screen on the recorder's 1-minute candles as reopens accumulate (natural gas pinned from Dec 17, 10-second books around each reopen). Passes the screen: a TAS bot on the leverage board, frozen code, forward test."
+}

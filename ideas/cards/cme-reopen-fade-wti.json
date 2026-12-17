@@ -1,0 +1,15 @@
+{
+ "id": "cme-reopen-fade-wti",
+ "title": "WTI crude: fade the perp's last half hour into the CME reopen",
+ "added": "2026-12-17",
+ "status": "screening",
+ "source": {"kind": "variant", "of": "cme-reopen-fade-natgas", "note": "Same mechanism on another CME energy contract that closes daily; kept as its own try so the count of tries is honest."},
+ "mechanism": "As for natural gas: CME WTI futures stop daily and at weekends while Hyperliquid's xyz:CL keeps trading; at the reopen the perp is pulled back to CME's price.",
+ "who_loses": "Traders who chase the perp's move while CME is shut.",
+ "venue": "hyperliquid",
+ "market": "xyz:CL",
+ "trigger": {"type": "clock", "times": "cme_reopen", "lookback_min": 30, "min_move_pct": 0.1, "side": "fade", "hold_min": 5},
+ "cost_pct_round_trip": 0.1,
+ "kill": "After 30 reopens: gross edge under the cost, or no better than the placebo. First look (Dec 17, 13 reopens on 5-minute candles): 8 of 13 won, about 0% a trade, so likely dead.",
+ "first_look": {"date": "2026-12-17", "result": "8 of 13 reopens won, mean about 0.00% a trade; placebo 135 of 280, -0.02%."}
+}
