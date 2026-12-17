@@ -28,6 +28,15 @@ how the numbers on the site are produced.
 - **Public data only**, through public or official endpoints, at a polite rate.
 - Every published number keeps the date it was measured and the source it came from.
 
+## Strategy ideas (since 2026-12-17)
+
+Each strategy idea gets a card in `ideas/cards/<id>.json` before it gets a bot: what it is, why it should exist and who
+loses, where it trades, the trigger, the cost of a round trip, what would kill it, and where the idea came from (credited).
+`ideas/screen.py` (service `ideas-screen`) runs each clock-time card on the 1-minute candles this server keeps, after the
+cost, against the same rule at other hours of the same days, and publishes https://workers.tradingagentstack.com/ideas/screen.json.
+Every card counts as a try, passed or not; one that passes gets a TAS bot and a forward test in the Strategy Lab.
+Test, no network: `python3 tests/test_ideas_screen.py`.
+
 ## The one thing that cannot be fetched again
 
 Everything here can be rebuilt from public sources except the daily share prices behind our own vault records (Paradex,
