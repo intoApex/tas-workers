@@ -58,6 +58,33 @@ with tempfile.TemporaryDirectory() as t:
     n = rec.sample([{"coin": "xyz:NVDA", "symbol": "XYZ-NVDA/USDC:USDC"}], now=1_796_000_000)
     files = os.listdir(os.path.join(t, "costs"))
     check("samples go to the day's file the lab's cost model reads", n == 1 and files == ["books-2026-11-30.jsonl"], (n, files))
+# CME reopens (2026-12-17): pinned markets are kept outside the caps, and books are sampled densely around 18:00 New York
+markets["XYZ-NATGAS/USDC:USDC"] = mkt("XYZ-NATGAS/USDC:USDC", "xyz:NATGAS", 1e6, dex="xyz")
+pp = rec.pick(markets, [], crypto_top=2, dex="xyz", dex_top=2, pinned=["xyz:NATGAS"])
+ps = [p["symbol"] for p in pp]
+check("a pinned market is kept whatever its volume, without taking a capped slot", "XYZ-NATGAS/USDC:USDC" in ps
+      and sum(1 for p in pp if p["kind"] == "stock_dex" and not p.get("pinned")) == 2, ps)
+check("a pinned market that isn't listed is simply absent", "xyz:NOPE" not in [p["coin"] for p in rec.pick(markets, [], pinned=["xyz:NOPE"])])
+import datetime as _dt
+check("New York is UTC-5 in December and UTC-4 in July", rec.ny_offset(_dt.date(2026, 12, 20)) == -5 and rec.ny_offset(_dt.date(2026, 7, 5)) == -4)
+check("daylight saving starts on the second Sunday of March and ends on the first Sunday of November",
+      rec.ny_offset(_dt.date(2027, 3, 13)) == -5 and rec.ny_offset(_dt.date(2027, 3, 14)) == -4
+      and rec.ny_offset(_dt.date(2026, 10, 31)) == -4 and rec.ny_offset(_dt.date(2026, 11, 1)) == -5)
+sun = int(_dt.datetime(2026, 12, 20, 23, 0, tzinfo=_dt.timezone.utc).timestamp())   # Sunday Dec 20, 18:00 New York
+check("the Sunday reopen is at 23:00 UTC in winter", sun in rec.reopens(sun), rec.reopens(sun))
+check("sampling starts 10 minutes before a reopen and stops 10 minutes after", rec.in_reopen_window(sun - 600) == sun
+      and rec.in_reopen_window(sun + 600) == sun and rec.in_reopen_window(sun - 601) is None and rec.in_reopen_window(sun + 601) is None)
+fri = int(_dt.datetime(2026, 12, 18, 23, 0, tzinfo=_dt.timezone.utc).timestamp())   # Friday: CME stays shut until Sunday
+sat = int(_dt.datetime(2026, 12, 19, 23, 0, tzinfo=_dt.timezone.utc).timestamp())
+check("no reopen on Friday or Saturday evenings", rec.in_reopen_window(fri) is None and rec.in_reopen_window(sat) is None)
+jul = int(_dt.datetime(2027, 7, 4, 22, 0, tzinfo=_dt.timezone.utc).timestamp())    # a summer Sunday: 18:00 New York is 22:00 UTC
+check("in summer the reopen is at 22:00 UTC", rec.in_reopen_window(jul) == jul)
+with tempfile.TemporaryDirectory() as t:
+    rec.UD = t; rec.post = lambda body, timeout=15: raw; rec.time.sleep = lambda s: None
+    rec.sample([{"coin": "xyz:NVDA", "symbol": "XYZ-NVDA/USDC:USDC"}], now=sun, prefix="reopen-books")
+    check("reopen samples go to their own file, which the lab's cost model (books-*.jsonl) doesn't read",
+          os.listdir(os.path.join(t, "costs")) == ["reopen-books-2026-12-20.jsonl"])
+del markets["XYZ-NATGAS/USDC:USDC"]
 # ftdl.py: Freqtrade's download with Hyperliquid's "no history" flag lifted, one timeframe at a time
 spec2 = importlib.util.spec_from_file_location("ftdl", os.path.join(REPO, "hlrec", "ftdl.py"))
 ftdl = importlib.util.module_from_spec(spec2); spec2.loader.exec_module(ftdl)
