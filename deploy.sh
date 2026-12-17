@@ -7,6 +7,7 @@
 #     One exception, the owner's decision on 2026-11-23: a GitHub token that can only start the site's workflows, kept in
 #     /etc/tas/github-dispatch-token on the host (never in this repo, never in a folder a container mounts) and read only by
 #     dispatch/data_tracks.py below.
+#     A second, 2026-12-18: the lab's intake key, a private key this server makes for itself (see "The lab's intake key" below).
 #   - Public data only, through public or official endpoints, at a polite rate.
 #   - Output goes to /srv/tas/public (served read-only at https://workers.tradingagentstack.com/)
 #     or /srv/tas/data (kept on the server, not served).
@@ -16,6 +17,23 @@ cd "$(dirname "$0")"
 PUBLIC=/srv/tas/public
 DATA=/srv/tas/data
 mkdir -p "$PUBLIC" "$DATA"
+
+# The lab's intake key (2026-12-18, owner: strategies people describe, and sealed runs). The second key the server holds after
+# the dispatch token: a private key it makes for itself, once, here, and never prints, copies or commits. Only the lab-intake
+# service mounts it (no network, no third-party code). Its public half is published at $PUBLIC/lab-intake/key.pub.pem (and
+# kept in strategy-lab/intake/key.pub.pem) so the build session can seal strategy files that only this server can open.
+# server/move.sh carries it to a new server with the rest of /srv/tas/data, so files sealed before a move still open.
+KEYDIR="$DATA/lab-intake"
+if [ ! -s "$KEYDIR/key.pem" ] && command -v openssl >/dev/null 2>&1; then
+  mkdir -p "$KEYDIR" && chmod 700 "$KEYDIR"
+  (umask 077; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$KEYDIR/key.pem.tmp" >/dev/null 2>&1) \
+    && mv "$KEYDIR/key.pem.tmp" "$KEYDIR/key.pem"
+fi
+if [ -s "$KEYDIR/key.pem" ] && { [ ! -s "$PUBLIC/lab-intake/key.pub.pem" ] || [ "$KEYDIR/key.pem" -nt "$PUBLIC/lab-intake/key.pub.pem" ]; }; then
+  mkdir -p "$PUBLIC/lab-intake"
+  openssl pkey -in "$KEYDIR/key.pem" -pubout -out "$PUBLIC/lab-intake/key.pub.pem.tmp" >/dev/null 2>&1 \
+    && mv "$PUBLIC/lab-intake/key.pub.pem.tmp" "$PUBLIC/lab-intake/key.pub.pem"
+fi
 
 # Services: anything defined in compose.yaml runs under Docker with restart policies.
 if [ -f compose.yaml ] && docker compose config --services 2>/dev/null | grep -q .; then

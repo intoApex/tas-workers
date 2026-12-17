@@ -25,6 +25,9 @@ how the numbers on the site are produced.
   with Actions read and write, which can start that repo's workflows and nothing else (no code, no secrets, no pushes). It is
   in `/etc/tas/github-dispatch-token` on the host (owner `tas`, mode 600), never in this repo and never in a folder a container
   mounts, and only `dispatch/data_tracks.py`, run by `deploy.sh` on the host, reads it. See "Starting the site's data job".
+  A second, 2026-12-18: the lab's intake key, a private key the server makes for itself (`deploy.sh`, once) to open strategy
+  files sealed for it. It is in `/srv/tas/data/lab-intake/key.pem`, never printed, copied or committed, and only the
+  `lab-intake` service mounts it. See "Strategies people describe, and sealed runs".
 - **Public data only**, through public or official endpoints, at a polite rate.
 - Every published number keeps the date it was measured and the source it came from.
 
@@ -36,6 +39,30 @@ loses, where it trades, the trigger, the cost of a round trip, what would kill i
 cost, against the same rule at other hours of the same days, and publishes https://workers.tradingagentstack.com/ideas/screen.json.
 Every card counts as a try, passed or not; one that passes gets a TAS bot and a forward test in the Strategy Lab.
 Test, no network: `python3 tests/test_ideas_screen.py`.
+
+## Strategies people describe, and sealed runs (since 2026-12-18)
+
+tradingagentstack.com/submit-strategy/ takes a Freqtrade file or a plain-words description; for a description, the site's
+"Strategy builds" session writes the file. Plans: free (open source, when there is room), $20 for 30 days (public) and $39 for
+30 days sealed (code and results private until the owner unseals; a fingerprint public from day one).
+
+- **Getting the file here privately.** The build session seals a bundle (ref, a private token, plan, board, class, file, code,
+  and for sealed runs an opaque account id) with the lab's public key and commits only `strategy-lab/intake/<ref>.enc.json`.
+  The public key is at https://workers.tradingagentstack.com/lab-intake/key.pub.pem and in `strategy-lab/intake/key.pub.pem`.
+  `strategy-lab/sealbox.py` seals (`python3 strategy-lab/sealbox.py seal <key.pub.pem> <bundle.json> <out.enc.json>`) and,
+  as the `lab-intake` service (no network, the only holder of the private key), opens each file into its board's lab.
+- **Quick check** (between daily runs): the lab's 45-day backtest on its 20 coins, the result after costs and stressed,
+  holding the coins plainly and with the strategy's own exposure, 1,000 random-entry twins and the lookahead analysis. Published
+  only at https://workers.tradingagentstack.com/strategy-lab/intake/<token>.json (or `strategy-lab-futures/`); the server lists
+  no folders. A hint, never a record: nothing goes on a board.
+- **Public and free runs** start when the build session commits the file to `strategy-lab/described/` (or `described-futures/`):
+  an open bot like any other from its first run.
+- **Sealed runs** start when their ref is added to `strategy-lab/intake/sealed.json`. Results stay out of `results.json`, the
+  trade lists and the curves, and go to `strategy-lab/sealed/<token>.json`. Every sealed run's fingerprint, first day, board and
+  account id are public from its first run at `strategy-lab/sealed/registry.json`. A date in `unseal` puts the whole record in
+  `results.json` from its first day, as closed source, with the number of sealed runs the account has had.
+
+Test, no network: `python3 tests/test_lab_intake.py`.
 
 ## The one thing that cannot be fetched again
 

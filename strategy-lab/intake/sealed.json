@@ -1,0 +1,3 @@
+{
+ "_about": "Sealed Strategy Lab runs to start, one line per paid run: \"<ref>\": {\"account\": \"A-...\", \"board\": \"spot\" or \"futures\", \"unseal\": null or \"YYYY-MM-DD\"}. The lab starts a run when its ref is here and its sealed file (<ref>.enc.json in this folder) has been opened; a date in unseal publishes its whole record. The account is an opaque id, never a name or an email. See strategy-lab/sealbox.py and the Strategy Lab section of the README."
+}
