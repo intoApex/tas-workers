@@ -11,7 +11,7 @@ A strategy that times out or is killed three runs in a row is retired, so one he
 Our own baselines (hold, moving-average cross, dip buying, breakout and a coin-flip control) live in baselines/.
 Raw data stays on the server; /public/strategy-lab/results.json holds the per-strategy results.
 """
-import ast, csv, datetime as dt, glob, hashlib, io, json, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
+import ast, csv, datetime as dt, glob, hashlib, io, json, os, re, shutil, statistics, subprocess, sys, time, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import realism  # costs, the trade-through rule, matched holding, random-entry twins, the luck adjustment, stages (2026-12-03)
 
@@ -647,6 +647,115 @@ def exposure(s):
     except Exception as e:
         log("exposure not worked out:", repr(e)[:200]); return None
 
+# Fixed past trades, and frozen records (2026-12-20, owner: engine fix 1, "fixed past trades and replay from the last flat
+# point"). Every bot used to be replayed from its first day every day: the run grew with every day and every bot, and a
+# changed input could move a past number (it happened once, on Dec 8). Now:
+#  - The cut. After each replay the lab looks for the latest UTC midnight at least CKPT_MIN_AGE_DAYS old at which the bot
+#    held nothing, opened nothing in the two candles after it and closed nothing in the CKPT_QUIET_H hours before it (so a
+#    cooldown or protection that looks back at recent trades sees nothing either way). Trades closed by then are fixed:
+#    they are kept, as they were, in <the lab's data folder>/checkpoints/<bot>.json with the wallet at that midnight.
+#  - The next day's replay starts at the cut with that wallet, and its trades are joined to the fixed ones. Only bots that
+#    passed the warm-up check (recursive_ok) are cut: their indicators settle within their warm-up, so a replay that starts
+#    later sees the same signals. A cut is dropped (and the bot replayed from its first day once) if its code, its replay
+#    method (minute by minute or not), Freqtrade's version or its first day changed.
+#  - Frozen. A spot bot that fell more than 30% from a peak (the site's graveyard, which never empties) and a bot flagged
+#    by the lookahead check (a replay of it can't be trusted) are not replayed any more: their last record stays published,
+#    with the day and the reason (r["frozen"]).
+CKPT_MIN_AGE_DAYS = int(os.environ.get("LAB_CKPT_MIN_AGE_DAYS", "2"))
+CKPT_QUIET_H = int(os.environ.get("LAB_CKPT_QUIET_H", "24"))
+GRAVE_DD = 0.30
+DAY_MS = 86400000
+
+def _tf_ms(tf):
+    m = re.fullmatch(r"(\d+)([mhdw])", str(tf or "5m"))
+    return int(m.group(1)) * {"m": 60000, "h": 3600000, "d": DAY_MS, "w": 7 * DAY_MS}[m.group(2)] if m else 300000
+
+def _ck_path(n):
+    return os.path.join(UD, "checkpoints", re.sub(r"[^A-Za-z0-9_.-]", "_", n) + ".json")
+
+def load_ck(n):
+    try: return json.load(open(_ck_path(n)))
+    except Exception: return None
+
+def drop_ck(n):
+    try: os.remove(_ck_path(n))
+    except OSError: pass
+
+def ck_valid(ck, meta, code_sha, detail, ftv):
+    """Why a cut can't be used, or None."""
+    if not ck: return "none"
+    if ck.get("added") != meta.get("added"): return "first day changed"
+    if ck.get("code") != code_sha: return "code changed"
+    if (ck.get("detail") or None) != (detail or None): return "replay method changed"
+    if ftv and ck.get("ft") and ck.get("ft") != ftv: return "Freqtrade version changed"
+    if meta.get("recursive_ok") is not True: return "warm-up check not passed"
+    return None
+
+def flat_point(s, added, today, after_ms=None):
+    """The latest UTC midnight (ms) to cut a record at, or None (see above). after_ms: only later than this."""
+    trades = s.get("trades") or []; tfm = _tf_ms(s.get("timeframe")); quiet = CKPT_QUIET_H * 3600000
+    first = int(dt.datetime(added.year, added.month, added.day, tzinfo=dt.timezone.utc).timestamp() * 1000) + DAY_MS
+    m = int(dt.datetime(today.year, today.month, today.day, tzinfo=dt.timezone.utc).timestamp() * 1000) - CKPT_MIN_AGE_DAYS * DAY_MS
+    end = int(s.get("backtest_end_ts") or m)
+    while m >= first and m > (after_ms or 0):
+        if m <= end and not any((int(t["open_timestamp"]) < m < int(t["close_timestamp"])) or (m <= int(t["open_timestamp"]) < m + 2 * tfm)
+                                or (m - quiet < int(t["close_timestamp"]) <= m) for t in trades):
+            return m
+        m -= DAY_MS
+    return None
+
+def make_ck(n, s, m_ms, meta, code_sha, detail, ftv):
+    """The fixed past of a record at the cut m_ms: every trade closed by then, and the wallet after them."""
+    start = float(s.get("starting_balance") or 1000.0)
+    fixed = [t for t in s.get("trades") or [] if int(t["close_timestamp"]) <= m_ms]
+    return {"bot": n, "day": dt.datetime.utcfromtimestamp(m_ms / 1000).strftime("%Y-%m-%d"), "ms": m_ms, "added": meta.get("added"),
+            "code": code_sha, "detail": detail or None, "ft": ftv, "timeframe": s.get("timeframe"), "starting_balance": start,
+            "balance": round(start + sum(float(t.get("profit_abs") or 0.0) for t in fixed), 10),
+            "backtest_start": s.get("backtest_start"), "backtest_start_ts": s.get("backtest_start_ts"), "trades": fixed}
+
+def market_change_of(tf, start_ts, end_ts, pairs):
+    """Holding the coins over the record, as Freqtrade reports it: the mean over the pairs of the last close in the record
+    over the first, on the strategy's own candles. None if the candles aren't on disk."""
+    import pandas as pd
+    out = []
+    for p in pairs:
+        f = os.path.join(UD, "data", "binance", *(["futures"] if FUT else []),
+                         p.replace("/", "_").replace(":", "_") + (f"-{tf}-futures.feather" if FUT else f"-{tf}.feather"))
+        try: d = pd.read_feather(f, columns=["date", "close"])
+        except Exception: continue
+        ms = (d["date"] - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta(milliseconds=1)
+        w = d.loc[(ms >= int(start_ts)) & (ms <= int(end_ts)), "close"]
+        if len(w) >= 2 and float(w.iloc[0]) > 0: out.append(float(w.iloc[-1]) / float(w.iloc[0]) - 1)
+    return sum(out) / len(out) if out else None
+
+def stitch(ck, seg, pairs):
+    """The whole record: the fixed past from the cut, then the replay that started at the cut with its wallet."""
+    s = dict(seg)
+    trades = list(ck["trades"]) + list(seg.get("trades") or [])
+    start = float(ck.get("starting_balance") or 1000.0)
+    final = float(seg.get("final_balance") or (float(seg.get("starting_balance") or ck["balance"]) + float(seg.get("profit_total_abs") or 0)))
+    wins = sum(1 for t in trades if float(t.get("profit_abs") or 0) > 0); losses = sum(1 for t in trades if float(t.get("profit_abs") or 0) < 0)
+    bal, peak, dd = start, start, 0.0
+    for t in sorted(trades, key=lambda t: int(t["close_timestamp"])):  # the account's drawdown on closed trades, as Freqtrade counts it
+        bal += float(t.get("profit_abs") or 0.0); peak = max(peak, bal); dd = max(dd, (peak - bal) / peak if peak > 0 else 0.0)
+    s.update(trades=trades, total_trades=len(trades), starting_balance=start, final_balance=final,
+             profit_total=final / start - 1, profit_total_abs=final - start, wins=wins, losses=losses,
+             draws=len(trades) - wins - losses, winrate=(wins / len(trades)) if trades else 0.0,
+             max_drawdown_account=dd, max_relative_drawdown=dd,
+             backtest_start=ck.get("backtest_start"), backtest_start_ts=ck.get("backtest_start_ts"), fixed_through=ck["day"])
+    mc = market_change_of(s.get("timeframe") or ck.get("timeframe"), ck.get("backtest_start_ts"), seg.get("backtest_end_ts"), pairs)
+    if mc is not None: s["market_change"] = mc
+    return s
+
+def freeze_reason(r):
+    """Why a record stops being replayed, or None (see above)."""
+    if r.get("lookahead_bias") is True: return "flagged by the lookahead check, so a replay of it can't be trusted"
+    lv = r.get("live") or {}
+    dd = lv.get("max_drawdown_marked", lv.get("max_drawdown"))
+    if not FUT and r.get("status") == "ok" and dd is not None and float(dd) > GRAVE_DD:
+        return "fell more than 30% from a peak (the graveyard, which a bot never leaves)"
+    return None
+
 TRADE_FIELDS = ("pair", "is_short", "open_timestamp", "close_timestamp", "open_rate", "close_rate", "amount", "stake_amount",
                 "max_stake_amount", "profit_ratio", "profit_abs", "fee_open", "fee_close", "leverage", "exit_reason", "enter_tag",
                 "funding_fees", "nr_of_successful_entries")
@@ -687,20 +796,25 @@ def wants_market(why):
     """The refusal a strategy with market orders gets from a config priced for limit orders ("same" side of the book)."""
     return bool(why) and why.startswith("Market ") and "price_side" in why
 
-def backtest(name, start, tf=None, market=False, end=None, keep=False, detail=None, bdir=None, timeout=None, spath=None):
+def backtest(name, start, tf=None, market=False, end=None, keep=False, detail=None, bdir=None, timeout=None, spath=None, wallet=None):
     """One Freqtrade backtest. detail: a finer timeframe to settle each candle with ("1m"), or None. bdir: the folder its
     result goes to (one per worker when several run at once). timeout: seconds, BT_TIMEOUT if None. spath: another folder
-    to find the strategy in (a quick check, 2026-12-18), or None for the lab's own strategies."""
+    to find the strategy in (a quick check, 2026-12-18), or None for the lab's own strategies. wallet: the paper wallet to
+    start with instead of $1,000 (a replay from a fixed point, 2026-12-20), or None."""
     timeout = timeout or BT_TIMEOUT
     if bdir: os.makedirs(bdir, exist_ok=True)
-    code, out = sh(["freqtrade", "backtesting", "-c", CFG] + (["-c", MARKET_CFG] if market else [])
+    wcfg = []
+    if wallet is not None:
+        wpath = os.path.join(bdir or UD, "wallet-" + re.sub(r"[^A-Za-z0-9_.-]", "_", name) + ".json")
+        save_json(wpath, {"dry_run_wallet": round(float(wallet), 8)}); wcfg = ["-c", wpath]
+    code, out = sh(["freqtrade", "backtesting", "-c", CFG] + (["-c", MARKET_CFG] if market else []) + wcfg
                    + ["--userdir", UD, "--strategy", name,
                       "--timerange", start.strftime("%Y%m%d") + "-" + (end.strftime("%Y%m%d") if end else ""), "--export", "trades", "--cache", "none"]
                    + (["--timeframe", tf] if tf else []) + (["--timeframe-detail", detail] if detail else [])
                    + (["--backtest-directory", bdir] if bdir else []) + (["--strategy-path", spath] if spath else []), timeout)
     if detail and code != 124 and "Detail timeframe must be smaller" in (out or ""):
         # it runs on candles as fine as the detail: run it as it is, and remember why it was not settled minute by minute
-        return dict(backtest(name, start, tf, market, end, keep, None, bdir, timeout, spath), detail_note="it runs on 1-minute candles already")
+        return dict(backtest(name, start, tf, market, end, keep, None, bdir, timeout, spath, wallet), detail_note="it runs on 1-minute candles already")
     if code == 124: return {"status": "timeout", "error": f"did not finish in {timeout} seconds"}
     if code < 0: return {"status": "killed", "error": "stopped by the system, most likely for using too much memory"}
     why = refusal(out)
@@ -709,11 +823,11 @@ def backtest(name, start, tf=None, market=False, end=None, keep=False, detail=No
         # either way; the note travels with the result so the site can show the same extra config in "run it yourself".
         # Of the 18 strategies this hid, 15 set market orders (13 in their own class, 2 through a parent class), one
         # sets a stoploss of 0, and two were not explained by reading their files: their reason is in the next run's data.
-        if not market and wants_market(why): return backtest(name, start, tf, True, end, keep, detail, bdir, timeout, spath)
+        if not market and wants_market(why): return backtest(name, start, tf, True, end, keep, detail, bdir, timeout, spath, wallet)
         return {"status": "error", "error": "Freqtrade will not run this strategy with the lab's settings: " + why}
     if code != 0:
         if not tf and "Timeframe needs to be set" in out:  # example strategies that leave the timeframe to the user
-            return dict(backtest(name, start, "5m", market, end, keep, detail, bdir, timeout, spath), timeframe_note="not set by the strategy; run on 5m")
+            return dict(backtest(name, start, "5m", market, end, keep, detail, bdir, timeout, spath, wallet), timeframe_note="not set by the strategy; run on 5m")
         if not FUT and "can_short" in out:  # the spot lab lists futures-only strategies but does not run them
             return {"status": "not_spot", "error": "futures-only strategy (it needs shorting); the lab runs spot"}
         log("backtest error", name, out[-600:])
@@ -726,10 +840,14 @@ def backtest(name, start, tf=None, market=False, end=None, keep=False, detail=No
         log("no result", name, out[-500:])
         e = short_error(out)
         return {"status": "error", "error": "the run ended without a result for this strategy" + (f". Last error: {e}" if e else "")}
-    trades = s.get("trades", [])
     # A callback that raises (custom_stake_amount, adjust_trade_position ...) is logged by Freqtrade and skipped, so the
     # run finishes without that part of the strategy. The record says which parts did not run (2026-12-03).
     cb = sorted(set(re.findall(r"Unexpected error .{0,200}? calling <bound method \w+\.(\w+)", out or "")))
+    return summary_of(s, detail, market, cb, keep)
+
+def summary_of(s, detail=None, market=False, cb=(), keep=False):
+    """The record's numbers from a Freqtrade result (one backtest, or a fixed past joined to a replay)."""
+    trades = s.get("trades", [])
     extra = {"leverage": max([t.get("leverage") or 1 for t in trades] or [1]),
              "liquidations": sum(1 for t in trades if t.get("exit_reason") == "liquidation"),
              "shorts": sum(1 for t in trades if t.get("is_short")), "funding_fees": round(sum(t.get("funding_fees") or 0 for t in trades), 4)} if FUT else {}
@@ -1163,6 +1281,21 @@ def realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today, keep=N
         log("daily returns not worked out for", n, repr(e)[:200])
     return out
 
+def frozen_stats(n, today):
+    """Daily stats for the luck adjustment of a frozen bot: its saved curve, flat (no trades, nothing held) from the day it
+    froze to today, so every bot ever tried still counts as a try. None if its curve is not on disk."""
+    try: c = json.load(open(os.path.join(PUB, "curves", re.sub(r"[^A-Za-z0-9_.-]", "_", n) + ".json")))
+    except Exception: return None, None
+    eq = [float(x) for x in ((c.get("daily") or {}).get("equity") or [])]
+    if not eq: return None, c
+    last = dt.date.fromisoformat(c["daily"]["t"][-1]); eq += [eq[-1]] * max(0, (today - last).days)
+    if len(eq) < 11: return None, c
+    r = [b / a - 1 for a, b in zip(eq[:-1], eq[1:]) if a > 0]
+    mu = sum(r) / len(r); sd = statistics.stdev(r) if len(r) > 1 else 0.0
+    if not sd > 0: return None, c
+    sd0 = statistics.pstdev(r); z = [(x - mu) / sd0 for x in r]
+    return {"sr": mu / sd, "skew": sum(x ** 3 for x in z) / len(z), "kurt": sum(x ** 4 for x in z) / len(z), "days": len(r), "r": r}, c
+
 def finish_realism(results, dstats, phases):
     """After every strategy has run: the luck adjustment across all of them, then each one's stage."""
     try: dsr, sr0, tried, how = realism.deflated_sharpe(dstats)
@@ -1267,6 +1400,7 @@ def engine_counts(results):
 def run_once():
     t0 = time.time(); today = dt.datetime.utcnow().date()
     reg = load_reg(); reg.setdefault("files", {}); reg.setdefault("strategies", {})
+    ftv = ft_version()  # a fixed past is kept only while Freqtrade's version stays the same (2026-12-20)
     if reg.get("running") in reg["strategies"]:  # the lab stopped part-way through this strategy last time: count it against the strategy
         strike(reg["strategies"][reg["running"]], "the lab stopped while it was running")
     try: was_running = json.load(open(RUNNING)).get("running") or []  # several at once since 2026-12-09
@@ -1347,21 +1481,36 @@ def run_once():
             r["inside"] = inside_of(meta["file"], n)
         if n not in names: r.update(status="not_loadable"); return r
         if meta.get("retired"): r.update(status="retired", error=meta["retired"]); return r
+        fz = meta.get("frozen")
+        if fz and fz.get("kind") == "lookahead" and meta.get("lookahead_bias") is not True:
+            meta.pop("frozen", None); fz = None  # a later check cleared it: replayed again from its first day
+        p = prev.get(n) or {}
+        if fz and p.get("status") == "ok" and p.get("live"):  # frozen: its last record stays, as published (2026-12-20)
+            out = {k: v for k, v in p.items() if k not in ("seconds", "_retry")}
+            out.update({k: r[k] for k in ("source", "lookahead_bias", "recursive_ok", "code_sha256", "inside", "scout", "lookahead_detail", "recursive_detail") if k in r})
+            out["frozen"] = fz
+            st, c = frozen_stats(n, today)
+            with lock:
+                if st: dstats[n] = st
+                if c and n not in hidden: curves.append(c)
+            log("result", n, "frozen", fz.get("on"))
+            return out
+        if fz: meta.pop("frozen", None)  # no published record to keep: run it again
         bdir = slots.get(); running(n, True); t1 = time.time()
         try:
             pr = prev.get(n) or {}
             det, why_not, budget = detail_plan(meta, pr)
-            def run_bt(start, keep=False):
+            def run_bt(start, keep=False, wallet=None):
                 nonlocal det, why_not
                 if det:
-                    x = backtest(n, start, market=bool(meta.get("market_orders")), keep=keep, detail=det, bdir=bdir, timeout=budget)
+                    x = backtest(n, start, market=bool(meta.get("market_orders")), keep=keep, detail=det, bdir=bdir, timeout=budget, wallet=wallet)
                     if x.get("status") != "timeout":
                         if x.get("detail_note"): why_not, det = x["detail_note"], None
                         return x
                     meta["detail_off"] = f"minute by minute was too slow for it (stopped after {budget} seconds on {today})"
                     why_not, det = meta["detail_off"], None
                     log("minute by minute too slow:", n, budget, "s")
-                return backtest(n, start, market=bool(meta.get("market_orders")), keep=keep, bdir=bdir)
+                return backtest(n, start, market=bool(meta.get("market_orders")), keep=keep, bdir=bdir, wallet=wallet)
             # Labelled backtest on the last 45 days (never called a track record): refreshed every LABELLED_EVERY days since
             # 2026-12-09 rather than every day; the days in between show the last one, with the date it ran.
             pb = pr.get("backtest") or {}
@@ -1382,8 +1531,35 @@ def run_once():
             r["status"] = bt.get("status")
             # The live, out-of-sample record that grows every day from the day the strategy was added.
             if days >= 1 and bt.get("status") == "ok":
-                live = run_bt(added, keep=True)
+                code_sha = hashes.get(meta.get("file") or "")
+                ck = load_ck(n); why_ck = ck_valid(ck, meta, code_sha, det, ftv) if ck else None
+                live, used_ck = None, None
+                if ck and not why_ck and dt.date.fromisoformat(ck["day"]) < today:
+                    seg = run_bt(dt.date.fromisoformat(ck["day"]), keep=True, wallet=ck["balance"])
+                    sraw = seg.pop("_raw", None)
+                    if seg.get("status") in ("timeout", "killed"):
+                        live = seg  # counted like any run that could not finish; the fixed past stays
+                    elif seg.get("status") == "ok" and sraw is not None and (seg.get("detail") or None) == (ck.get("detail") or None):
+                        try:
+                            joined = stitch(ck, sraw, pairs)
+                            live = summary_of(joined, seg.get("detail"), bool(seg.get("orders_note")), seg.get("callback_errors") or (), True)
+                            for k in ("detail_note", "timeframe_note"):
+                                if seg.get(k): live[k] = seg[k]
+                            live["fixed_through"] = ck["day"]; used_ck = ck
+                        except Exception as e:
+                            log("fixed past not joined for", n, repr(e)[:200]); live = None
+                    if live is None:
+                        drop_ck(n); log("fixed past dropped for", n, "(the replay from it did not give a result); replayed from its first day")
+                elif ck and why_ck:
+                    drop_ck(n); log("fixed past dropped for", n, why_ck)
+                if live is None: live = run_bt(added, keep=True)
                 raw = live.pop("_raw", None)
+                if raw is not None and meta.get("recursive_ok") is True and live.get("status") == "ok":
+                    try:
+                        m = flat_point(raw, added, today, after_ms=(used_ck or {}).get("ms"))
+                        if m: save_json(_ck_path(n), make_ck(n, raw, m, meta, code_sha, live.get("detail"), ftv))
+                    except Exception as e:
+                        log("no fixed past saved for", n, repr(e)[:200])
                 if raw is not None:
                     live.update(exposure(raw) or {})
                     if n not in hidden: save_trades(n, raw, "live since " + meta["added"])
@@ -1402,6 +1578,10 @@ def run_once():
                 r["live"] = dict(live, label="live since " + meta["added"])
                 r["detail"] = live.get("detail")
                 if not live.get("detail") and why_not: r["detail_note"] = why_not
+            why_fz = freeze_reason(r) if r.get("live") else None
+            if why_fz:  # today's record is its last one (2026-12-20)
+                meta["frozen"] = r["frozen"] = {"on": str(today), "why": why_fz, "kind": "lookahead" if "lookahead" in why_fz else "graveyard"}
+                drop_ck(n)
             bad = [x.get("status") for x in (bt, r.get("live") or {}) if x.get("status") in ("timeout", "killed")]
             if bad == ["killed"] * len(bad) and bad and not retry and RUN_WORKERS > 1:
                 r["_retry"] = True  # killed while others ran: tried again alone after the others, before it counts
@@ -1467,7 +1647,7 @@ def run_once():
                "cost_model_coins": len(costs), "luck": luck,
                "workers": RUN_WORKERS, "minute_by_minute": engine_counts(results),
                "seconds": round(time.time() - t0), "list_error": list_err, "download_error": dl_err,
-               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Next to the backtester's number each record shows a result after costs (order-book costs on market orders, the trade-through rule on limit orders), a stressed version, holding for the same exposure, 1,000 random-entry twins, a luck adjustment and its stage. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, bots that add to their positions (grids and DCA) and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. The AI league keeps the method its season started with. Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run, and lets Freqtrade find classes written with a space before the bracket; the files themselves are unchanged. The backtester fills at candle prices; next to that number each record shows a result after costs (market orders pay what crossing Binance's order book cost, sampled every 15 minutes; a limit order counts only when the price traded through it), a stressed version in which every fill pays the 90th-percentile cost, holding the coins for the same time in market, how it compares with 1,000 random-entry twins, a luck adjustment for the number of strategies tried, and the stage it has reached. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, bots that add to their positions (grids and DCA) and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. Bots the runner copies live (live paper copies on the same rules, trading as each candle closes) are compared each day with the replay of the same days, and the gap is published.")}
+               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Next to the backtester's number each record shows a result after costs (order-book costs on market orders, the trade-through rule on limit orders), a stressed version, holding for the same exposure, 1,000 random-entry twins, a luck adjustment and its stage. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, bots that add to their positions (grids and DCA) and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. The AI league keeps the method its season started with. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze. Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run, and lets Freqtrade find classes written with a space before the bracket; the files themselves are unchanged. The backtester fills at candle prices; next to that number each record shows a result after costs (market orders pay what crossing Binance's order book cost, sampled every 15 minutes; a limit order counts only when the price traded through it), a stressed version in which every fill pays the 90th-percentile cost, holding the coins for the same time in market, how it compares with 1,000 random-entry twins, a luck adjustment for the number of strategies tried, and the stage it has reached. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, bots that add to their positions (grids and DCA) and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. Bots the runner copies live (live paper copies on the same rules, trading as each candle closes) are compared each day with the replay of the same days, and the gap is published. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that fell more than 30% from a peak (the graveyard, which it never leaves) or that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze.")}
     save_json(os.path.join(PUB, "results.json"), {"as_of": str(today), "summary": summary, "results": results, **({"league": league} if league else {})})
     save_json(os.path.join(PUB, "not-admitted.json"), {"as_of": str(today), "about": "Files from the pinned community collections that were read and not admitted, with the reason.", "files": reg.get("rejected", {})})
     save_json(os.path.join(PUB, "status.json"), summary)

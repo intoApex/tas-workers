@@ -84,6 +84,27 @@ scripts, papers, blogs, and what people send us), writes each one as a TAS bot, 
 
 Test, no network: `python3 tests/test_scout.py`.
 
+## Fixed past trades, and frozen records (since 2026-12-20)
+
+Every bot used to be replayed from its first day every day, so the daily run grew with every day and every bot, and a
+changed input could move a past number. Now, for bots that passed the warm-up check (their indicators settle within their
+warm-up, so a replay that starts later sees the same signals):
+
+- **The cut.** After each replay the Lab looks for the latest UTC midnight at least 2 days old at which the bot held
+  nothing, opened nothing in the two candles after it and closed nothing in the 24 hours before it. Trades closed by then are
+  fixed, with the wallet at that midnight, in the Lab's data folder (`checkpoints/<bot>.json`).
+- **The next replay** starts at the cut with that wallet, and its trades are joined to the fixed ones
+  (`live.fixed_through` says up to which day). A cut is dropped, and the bot replayed from its first day once, if its code,
+  its replay method, Freqtrade's version or its first day changed.
+- **The proof.** `LAB_FT=<python with freqtrade> python3 tests/test_lab_fixed_past.py` replays a test strategy on made-up
+  candles from its first day and from a cut, candle by candle and minute by minute: the same trades, the same wallet, the
+  same holding of the coins and the same published numbers.
+- **Frozen.** A spot bot that fell more than 30% from a peak (the site's graveyard, which a bot never leaves) and a bot the
+  lookahead check flagged are no longer replayed: their last record and curve stay published, with `frozen` (the day and
+  why). They still count in the luck adjustment (their curve, flat since they froze).
+
+Test: `python3 tests/test_lab_fixed_past.py` (rules, no Freqtrade).
+
 ## The one thing that cannot be fetched again
 
 Everything here can be rebuilt from public sources except the daily share prices behind our own vault records (Paradex,
