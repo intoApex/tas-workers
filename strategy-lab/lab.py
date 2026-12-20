@@ -231,6 +231,54 @@ def install_described(reg_files):
         if why: log("described file not admitted:", os.path.basename(f), why); continue
         shutil.copyfile(f, dest); reg_files[os.path.basename(f)] = "tas-workers:strategy-lab/" + os.path.basename(DESCRIBED) + "/" + os.path.basename(f)
 
+# Strategies the daily scout finds (2026-12-20, owner: "we need to be testing new strategies everyday starting now", straight in,
+# up to 5 a day). The "Strategy scout" session writes each one as a TAS bot from a public source (an X post, a repo, a
+# TradingView script, a paper, a blog, or something sent to us), checks it with scout_check.py and commits it to scouted/
+# (spot) or scouted-futures/ (the leverage board) with a card, scouted[-futures]/cards/<Class>.json, that names the source
+# and its author. It then runs like any open bot: frozen on its first day, every check, every stage rule, losers kept.
+# At most SCOUT_PER_DAY new files start on a day, oldest card first, so a busy day can't swamp the daily run; the rest wait
+# for the next days. What started, what waits and what the code read refused is published in PUB/scout/status.json.
+SCOUTED = os.environ.get("LAB_SCOUTED", os.path.join(HERE, "scouted-futures" if FUT else "scouted"))
+SCOUT_PER_DAY = int(os.environ.get("LAB_SCOUT_PER_DAY", "5"))
+SCOUT_CARD_PUBLIC = ("id", "title", "found", "source", "rules", "assumptions", "why", "timeframe", "board")
+
+def scout_card(fname):
+    """The card for a scouted file (by file name), or {}."""
+    try: c = json.load(open(os.path.join(SCOUTED, "cards", os.path.splitext(os.path.basename(fname))[0] + ".json")))
+    except Exception: return {}
+    return c if isinstance(c, dict) else {}
+
+def install_scouted(reg, today):
+    """Start up to SCOUT_PER_DAY scouted files a day (oldest card first). Each is read like a community file before it is
+    copied in, never replaced once there, and refused if one of its classes already runs here."""
+    files = reg.setdefault("files", {}); started = reg.setdefault("scout_started", {})
+    day = str(today); n_today = len(started.get(day, [])); taken = class_files()
+    os.makedirs(os.path.join(UD, "strategies"), exist_ok=True)
+    todo, refused, waiting = [], {}, []
+    for f in glob.glob(os.path.join(SCOUTED, "*.py")):
+        b = os.path.basename(f)
+        if os.path.exists(os.path.join(UD, "strategies", b)): continue
+        todo.append((str(scout_card(b).get("found") or "9999-12-31"), b, f))
+    for _, b, f in sorted(todo):
+        why, found = admit(open(f, errors="ignore").read())
+        if not why and any(c in taken for c in found): why = "a strategy class with this name already runs here"
+        if not why and not scout_card(b): why = "no card in " + os.path.basename(SCOUTED) + "/cards/"
+        if why: refused[b] = why; log("scouted file not started:", b, why); continue
+        if n_today >= SCOUT_PER_DAY: waiting.append(b); continue
+        shutil.copyfile(f, os.path.join(UD, "strategies", b))
+        files[b] = "tas-workers:strategy-lab/" + os.path.basename(SCOUTED) + "/" + b
+        started.setdefault(day, []).append(b); n_today += 1
+        for c in found: taken[c] = b
+        log("scouted file started:", b)
+    try:
+        save_json(os.path.join(PUB, "scout", "status.json"), {
+            "as_of": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "board": BOARD, "per_day": SCOUT_PER_DAY,
+            "about": ("Strategies the daily scout found and wrote as TAS bots. Up to " + str(SCOUT_PER_DAY) + " start each day, oldest first; "
+                      "the code in tas-workers/strategy-lab/" + os.path.basename(SCOUTED) + "/ is what runs."),
+            "started": {d: v for d, v in sorted(started.items())[-30:]}, "waiting": waiting, "refused": refused})
+    except Exception as e:
+        log("scout status not written:", repr(e)[:200])
+
 def install_sealed(reg):
     """Sealed runs named in sealed.json whose bundle this lab has: installed once, never replaced, source "sealed:<file>"."""
     bundles = intake_bundles(); sealed = reg.setdefault("sealed", {})
@@ -1229,6 +1277,7 @@ def run_once():
     install_baselines(reg["files"])
     install_private(reg["files"])
     install_described(reg["files"])
+    install_scouted(reg, today)
     install_sealed(reg)
     runnable = install_league(reg) if FUT else {}
     fetch_sources(reg["files"])
@@ -1291,6 +1340,9 @@ def run_once():
              "recursive_ok": meta.get("recursive_ok"), "code_sha256": hashes.get(meta.get("file") or "")}
         if meta.get("recursive_detail"): r["recursive_detail"] = meta["recursive_detail"]
         if meta.get("lookahead_detail"): r["lookahead_detail"] = meta["lookahead_detail"]  # 2026-12-06: why a check is undecided, for the site
+        if str(meta.get("source") or "").startswith("tas-workers:strategy-lab/" + os.path.basename(SCOUTED) + "/"):  # who found it, and where (2026-12-20)
+            card = scout_card(meta.get("file") or "")
+            if card: r["scout"] = {k: card[k] for k in SCOUT_CARD_PUBLIC if k in card}
         if meta.get("file") and not str(meta.get("source") or "").startswith(("closed:", "sealed:")):  # a closed or sealed file's summary stays private
             r["inside"] = inside_of(meta["file"], n)
         if n not in names: r.update(status="not_loadable"); return r

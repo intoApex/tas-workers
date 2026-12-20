@@ -1,0 +1,23 @@
+{
+ "id": "TASGrokBreakout5m",
+ "title": "The viral Grok bot weekend: 15-minute breakout on a volume spike at 20x",
+ "found": "2026-12-20",
+ "source": {
+  "kind": "x_post",
+  "url": "https://x.com/WhaleTwits/status/2132405184357626147",
+  "author": "@WhaleTwits",
+  "note": "Reported $70 to $11,145 over a weekend on AAVE, ARB and TIA perps; the post says the results are not independently verified."
+ },
+ "rules": "A 5m close above the high (below the low) of the prior 15 minutes, volume over 2.5x the prior 30-minute average, and BTC not moving against the trade over 15 minutes. Stop 1.5%, to break-even at +0.75%. 20x, compounding.",
+ "assumptions": [
+  "5-minute candles",
+  "Take profit 3% (twice the stop); the post gives none",
+  "The Lab's 20 coins instead of AAVE, ARB and TIA",
+  "Up to 5 trades open at once"
+ ],
+ "why": "A widely shared claim with complete entry rules. Volume-confirmed breakouts are a real idea; 20x with a 1.5% stop is the part to test.",
+ "timeframe": "5m",
+ "board": "futures",
+ "family": "breakout",
+ "expected_trades_30d": 150
+}

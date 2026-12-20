@@ -1,0 +1,22 @@
+{
+ "id": "TASBollingerBounce1d",
+ "title": "Bollinger bounce: buy under the lower daily band, sell at the middle",
+ "found": "2026-12-20",
+ "source": {
+  "kind": "x_post",
+  "url": "https://x.com/evanmori/status/2133146581381640523",
+  "author": "@evanmori",
+  "note": "One of six one-rule bots in the post, said to be backtested on 20 years of daily data."
+ },
+ "rules": "Buy when a daily close is below the lower Bollinger band (20, 2); sell at the first daily close at or above the 20-day average.",
+ "assumptions": [
+  "Standard 20-day, 2 standard deviation band",
+  "No stop, as in the post",
+  "The Lab's 20 coins, up to 5 positions"
+ ],
+ "why": "Mean reversion after a stretched daily move; the Lab runs hourly Bollinger bots, not this daily one.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "mean_reversion",
+ "expected_trades_30d": 15
+}

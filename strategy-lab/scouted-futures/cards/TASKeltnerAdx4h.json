@@ -1,0 +1,23 @@
+{
+ "id": "TASKeltnerAdx4h",
+ "title": "Keltner breakout when the daily trend is weak (BYTtrade kc2_4h_adx1d)",
+ "found": "2026-12-20",
+ "source": {
+  "kind": "repo",
+  "url": "https://github.com/byttrade-org/free-crypto-trading-bot/blob/main/docs/research.md",
+  "author": "BYTtrade (byttrade-org)",
+  "note": "Its own re-test on 2020 to 2022 was about break-even (PF 0.99), which the repo says plainly."
+ },
+ "rules": "Only when daily ADX(14) is under 20: a 4h close crossing above the upper Keltner band (EMA 20 plus 2 ATR 20) goes long, below the lower band goes short. Exits only by a stop 2 ATR, a take-profit 10 ATR and a trail 5 ATR (ATR 14 on 4h, fixed at the signal candle).",
+ "assumptions": [
+  "The Lab's sizing (5 open trades, equal stakes, 1x) instead of 1% risk per trade",
+  "The Lab's 20 coins",
+  "ADX with plain Wilder smoothing",
+  "Written from the published rules, not from their code"
+ ],
+ "why": "The strongest of the four on its selection period and the one that failed its own earlier re-test: a forward test settles which reading holds.",
+ "timeframe": "4h",
+ "board": "futures",
+ "family": "breakout",
+ "expected_trades_30d": 20
+}
