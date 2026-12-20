@@ -38,8 +38,13 @@ class TASGrokBreakout5m(IStrategy):
     process_only_new_candles = True
     startup_candle_count = 50
 
+    def _btc(self):
+        """Bitcoin's pair on whatever venue this runs on (USDT perpetuals in the Lab, USDC on Hyperliquid)."""
+        stake = self.config["stake_currency"]
+        return f"BTC/{stake}:{stake}"
+
     def informative_pairs(self):
-        return [("BTC/USDT:USDT", self.timeframe)]
+        return [(self._btc(), self.timeframe)]
 
     def leverage(self, pair, current_time, current_rate, proposed_leverage, max_leverage, entry_tag, side, **kwargs):
         return float(min(self.LEV, max_leverage))
@@ -49,7 +54,7 @@ class TASGrokBreakout5m(IStrategy):
         df["hi15"] = df["high"].shift(1).rolling(3).max()   # the 15 minutes before this candle
         df["lo15"] = df["low"].shift(1).rolling(3).min()
         df["vol30"] = df["volume"].shift(1).rolling(6).mean()  # the 30 minutes before this candle
-        btc = self.dp.get_pair_dataframe("BTC/USDT:USDT", self.timeframe)
+        btc = self.dp.get_pair_dataframe(self._btc(), self.timeframe)
         if len(btc):
             b = btc[["date", "close"]].copy()
             b["btc15"] = b["close"] / b["close"].shift(3) - 1

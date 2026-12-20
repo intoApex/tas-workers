@@ -10,7 +10,8 @@ For each file it checks:
     (every class in this repo's strategy folders, plus the names in --taken: one per line, from the Lab's public results);
   - the Lab's code read (lab.admit): only the libraries a strategy needs, no files, network, eval or getattr;
   - the basics the Lab's rules need: INTERFACE_VERSION 3, a timeframe from 1m 5m 15m 30m 1h 4h 1d, a stoploss (or a custom
-    one), minimal_roi, startup_candle_count, no shorting on the spot board, a docstring that names its source;
+    one), minimal_roi, startup_candle_count, no shorting on the spot board, a docstring that names its source, and no quote
+    currency written into the code (pair names built from the stake currency, so a copy can run on Hyperliquid's USDC);
   - a read for the common ways a strategy sees the future: shift() by a negative number, centered rolling windows, back-fill,
     and whole-column statistics (max, min, mean, rank ...) taken in signal code, populate_* and helpers (each of those uses
     candles that come later);
@@ -123,6 +124,12 @@ def basics(tree, cls, board):
     doc = ast.get_docstring(cls) or ast.get_docstring(tree) or ""
     if "Source:" not in doc: fails.append('the docstring must have a "Source:" line naming where the strategy comes from')
     if EMAIL_RE.search(doc): fails.append("the docstring has an email address")
+    docs = {id(b[0].value) for b in [tree.body] + [n.body for n in ast.walk(tree) if isinstance(n, (ast.ClassDef, ast.FunctionDef))]
+            if b and isinstance(b[0], ast.Expr) and isinstance(b[0].value, ast.Constant)}
+    strings = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs]
+    if any(re.search(r"USDT|/USDC|BUSD", x) for x in strings):
+        fails.append("names a quote currency (USDT) in its code: build pair names from self.config['stake_currency'], so the same file "
+                     "runs in the Lab (USDT) and in a copy on Hyperliquid (USDC)")
     if _const(names.get("process_only_new_candles")) is False: warns.append("process_only_new_candles = False")
     return fails, warns, tf
 
