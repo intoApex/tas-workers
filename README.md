@@ -64,6 +64,26 @@ tradingagentstack.com/submit-strategy/ takes a Freqtrade file or a plain-words d
 
 Test, no network: `python3 tests/test_lab_intake.py`.
 
+## Strategies the daily scout finds (since 2026-12-20)
+
+The owner's decision on Dec 20: test new strategies every day, found on X and elsewhere, straight into the Lab, up to 5 a day.
+The "Strategy scout" session (once a day) looks for complete, testable strategies (X posts, repos, TradingView open-source
+scripts, papers, blogs, and what people send us), writes each one as a TAS bot, and commits it straight to `strategy-lab/scouted/`
+(spot) or `strategy-lab/scouted-futures/` (the leverage board), with a card in `cards/<Class>.json` that credits the source.
+
+- **The gate.** Only those two folders are pushed without a pull request, and only files that pass
+  `python3 strategy-lab/scout_check.py --smoke <file>`: the Lab's own code read, the basics its rules need, a read for the
+  common ways a strategy sees later candles (negative shifts, centered windows, back-fill, whole-column statistics), the card,
+  and a real Freqtrade backtest on made-up candles to prove it runs. When the Lab starts a file it reads the code again.
+- **Up to 5 a day**, oldest card first (`LAB_SCOUT_PER_DAY`), so a busy day can't swamp the daily run. A file is never
+  replaced once started; a fix is a new file with a new name. Started, waiting and refused files:
+  https://workers.tradingagentstack.com/strategy-lab/scout/status.json (and `strategy-lab-futures/`).
+- **Credit.** Each result carries `scout` (title, source, rules, assumptions, why) from its card.
+- **Every try counts.** The scout logs each strategy it builds in the site's growth/idea-log.md, so the luck adjustment knows
+  how many were tried, and losers stay on the board like every bot.
+
+Test, no network: `python3 tests/test_scout.py`.
+
 ## The one thing that cannot be fetched again
 
 Everything here can be rebuilt from public sources except the daily share prices behind our own vault records (Paradex,
