@@ -123,7 +123,11 @@ check("an hourly strategy is replayed minute by minute, given 6 times its last r
 check("a new strategy (no last run) gets the lab's whole time limit", lab.detail_plan({"file": "plain.py"}, {})[2] == 900)
 check("a quick one gets at least the minimum", lab.detail_plan({"file": "plain.py"}, {"seconds": 5})[2] == lab.DETAIL_MIN_BUDGET)
 check("a slow one is capped at the lab's time limit", lab.detail_plan({"file": "plain.py"}, {"seconds": 500})[2] == 900)
-check("a DCA or grid bot is replayed candle by candle, and says why", lab.detail_plan({"file": "dca.py"}, {})[0] is None and "adds to its positions" in lab.detail_plan({"file": "dca.py"}, {})[1])
+check("a DCA or grid bot whose last run took over a minute is replayed candle by candle, and says why",
+      lab.detail_plan({"file": "dca.py"}, {"seconds": 75})[0] is None and "adds to its positions" in lab.detail_plan({"file": "dca.py"}, {"seconds": 75})[1])
+check("one whose last run was short is replayed minute by minute, with 16 times its run as the limit (at least 240 s)",
+      lab.detail_plan({"file": "dca.py"}, {"seconds": 30}) == ("1m", None, min(lab.BT_TIMEOUT, 480)), lab.detail_plan({"file": "dca.py"}, {"seconds": 30}))
+check("a new DCA bot gets the lab's whole limit to try", lab.detail_plan({"file": "dca.py"}, {}) == ("1m", None, lab.BT_TIMEOUT))
 check("a 1-minute strategy: candle by candle", lab.detail_plan({"file": "plain.py"}, {"live": {"timeframe": "1m"}})[:2] == (None, "it runs on 1-minute candles already"))
 check("one found too slow before stays candle by candle", lab.detail_plan({"file": "plain.py", "detail_off": "too slow"}, {})[:2] == (None, "too slow"))
 check("one that did not finish last time gets no slower run on top", lab.detail_plan({"file": "plain.py", "strikes": 1}, {})[0] is None)

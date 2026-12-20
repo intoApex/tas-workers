@@ -119,6 +119,23 @@ Each day the Lab compares that copy with its replay of the same days (`live_copy
 what is missing. The summary counts the copies and the bots ready (`minute_by_minute.live_copies_hyperliquid`,
 `copy_ready`). Tests: `python3 tests/test_runner_hub.py`, `python3 tests/test_lab_copy_ready.py`.
 
+## Checks, third round, and grid and DCA bots minute by minute (since 2026-12-20)
+
+- **Lookahead checks, third round** (`CHECK_ROUND = 3`). On Dec 20, 45 spot bots had no lookahead verdict, and copying needs
+  a clean one. Each gets its tries back once, and:
+  - bots on 1h, 4h or 1d candles are checked over 180, then 365 days;
+  - a bot that made too few trades is checked over every day of candles on disk, with Freqtrade's trade minimum at 5
+    (default 10); the verdict says how many trades it rests on (`trades_checked`) and the minimum used (`min_trades`);
+  - a bot that leaves its timeframe to the user is checked on the timeframe its backtest used;
+  - a check that ran out of time gets twice as long on 6 coins.
+- **Grid and DCA bots** are replayed minute by minute when their last run took at most a minute (16 times that as the
+  limit; a new one gets the whole limit). If a record's replay method changes, its numbers are worked out again once and
+  it says when (`method_changed`).
+- **Copying** also needs a minute-by-minute replay (or a bot on 1-minute candles): a record settled candle by candle can
+  get the order of a stop and a target wrong.
+
+Tests: `python3 tests/test_lab_checks.py`, `python3 tests/test_lab_refusals.py`, `python3 tests/test_lab_copy_ready.py`.
+
 ## The one thing that cannot be fetched again
 
 Everything here can be rebuilt from public sources except the daily share prices behind our own vault records (Paradex,

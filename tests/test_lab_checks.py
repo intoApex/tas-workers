@@ -115,7 +115,7 @@ check("three checks ran at the same time", peak[0] == 3 and len(seen) == 3, (pea
 picked = sorted(f"{c[1]}:{arg(c, '--strategy')}" for c in seen)
 check("the strategy one rule from a stage goes first: both its checks, then the next nearest", picked ==
       ["lookahead-analysis:Near", "recursive-analysis:Mid", "recursive-analysis:Near"], picked)
-check("strategies without a verdict got their tries back once", S["Far"]["lookahead_tries"] == 0 and S["Far"]["check_round"] == 2
+check("strategies without a verdict got their tries back once", S["Far"]["lookahead_tries"] == 0 and S["Far"]["check_round"] == lab.CHECK_ROUND
       and S["Done"]["lookahead_tries"] == 1, S)
 la = next(c for c in seen if c[1] == "lookahead-analysis")
 check("the first lookahead try: 45 days to the last data day, on all 20 coins", arg(la, "--timerange") == "20261021-20261205"
@@ -126,7 +126,8 @@ check("nothing is left marked as running", reg.get("checking") == [] and not reg
 seen.clear()
 lab.lookahead_backlog(far_future)
 la = [c for c in seen if c[1] == "lookahead-analysis" and arg(c, "--strategy") == "Near"]
-check("the second try of a check that found too few trades looks at 85 days", la and arg(la[0], "--timerange") == "20260911-20261205", seen)
+check("the second try of a check that found too few trades looks at every day of fast candles on disk (95), with a minimum of 5 trades",
+      la and arg(la[0], "--timerange") == "20260901-20261205" and arg(la[0], "--minimum-trade-amount") == "5", seen)
 S = json.load(open(lab.REG))["strategies"]
 check("a second round never hands the tries back again", S["Near"]["lookahead_tries"] == 2, S["Near"])
 for _ in range(5): lab.lookahead_backlog(far_future)
@@ -143,5 +144,28 @@ st, needs = realism.stage(dict(base, live={"trades": 50, "timeframe": "5m"}, rec
 check("5m, declares no warm-up but passes with 199: a candidate", st == "candidate", (st, needs))
 st, needs = realism.stage(base)
 check("1h with its own warm-up: a candidate", st == "candidate", (st, needs))
+
+
+# ---- the third round (2026-12-20, engine fix 3) ----
+end = dt.date(2026, 12, 19)
+lab.lab_pairs = lambda: [f"C{i}/USDT" for i in range(20)]
+a, days = lab.la_job("Slow", {"check_round": 3, "lookahead_tries": 0}, end, {"live": {"timeframe": "4h"}})
+check("a 4h strategy is checked over 180 days on its first try", days == 180 and a["start"] == end - dt.timedelta(days=180), (days, a))
+a, days = lab.la_job("Slow", {"check_round": 3, "lookahead_tries": 1, "lookahead_detail": {"trades_found": 3}}, end, {"live": {"timeframe": "1d"}})
+check("and over a year on its second, with the lower trade minimum", days == 365 and a.get("min_trades") == 5, (days, a))
+a, days = lab.la_job("NoTf", {"check_round": 3, "lookahead_tries": 0}, end, {"backtest": {"timeframe": "5m", "timeframe_note": "not set by the strategy; run on 5m"}})
+check("a strategy that leaves the timeframe to the user is checked on the one its backtest used", a.get("tf") == "5m" and days == 45, a)
+a, days = lab.la_job("Heavy", {"check_round": 3, "lookahead_tries": 0, "lookahead_detail": {"has_bias": "not decided: the check did not finish in 900 seconds"}}, end, {"live": {"timeframe": "5m"}})
+check("one that ran out of time gets twice as long on 6 coins", a.get("timeout") == 2 * lab.BT_TIMEOUT and len(a["pairs"]) == 6, a)
+a, days = lab.la_job("Old", {"check_round": 2, "lookahead_tries": 1}, end, {"live": {"timeframe": "1h"}})
+check("before the third round the old windows hold", days == 85 and "min_trades" not in a and "tf" not in a, (days, a))
+calls.clear()
+def sh_r3(cmd, timeout=0):
+    calls.append((cmd, timeout)); open(arg(cmd, "--lookahead-analysis-exportfilename"), "w").write(HEADER + "x.py,Bot,False,7,0,0,\n"); return 0, ""
+lab.sh = sh_r3
+v, d = lab.la_run("Bot", end - dt.timedelta(days=365), end, ["A/USDT"], out_csv="/tmp/la-test-r3.csv", tf="5m", min_trades=5, timeout=1800)
+cmd, to = calls[-1]
+check("la_run passes the timeframe, the trade minimum and the time limit", arg(cmd, "--timeframe") == "5m" and arg(cmd, "--minimum-trade-amount") == "5" and to == 1800, (cmd, to))
+check("a verdict says how many trades it rests on", v is False and d.get("trades_checked") == 7 and d.get("min_trades") == 5, d)
 
 print("FAILURES:", 0 if ok else "see above"); sys.exit(0 if ok else 1)

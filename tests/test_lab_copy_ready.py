@@ -17,7 +17,7 @@ def check(name, cond, extra=""):
     ok = ok and bool(cond)
 
 good_copy = {"days": 15.0, "gap_points": -0.8, "replay_trades": 40, "matched": 37, "venue": "hyperliquid"}
-cand = {"status": "ok", "stage": "candidate", "lookahead_bias": False, "recursive_ok": True, "live_copy_hl": good_copy}
+cand = {"status": "ok", "stage": "candidate", "lookahead_bias": False, "recursive_ok": True, "detail": "1m", "live_copy_hl": good_copy}
 c = realism.copy_ready(cand)
 check("a Candidate with clean checks and 14+ days of a close Hyperliquid copy may be copied", c == {"ok": True, "needs": []}, c)
 c = realism.copy_ready(dict(cand, live_copy_hl=dict(good_copy, days=6.0)))
@@ -34,6 +34,9 @@ c = realism.copy_ready(dict(cand, stage="testing"))
 check("a bot below Candidate with a copy says it needs the stage first", not c["ok"] and c["needs"][0].startswith("reach Candidate"), c)
 check("a bot below Candidate without a copy gets no copy check at all", realism.copy_ready({"status": "ok", "stage": "testing"}) is None)
 check("a bot that doesn't run gets none", realism.copy_ready(dict(cand, status="error")) is None)
+c = realism.copy_ready(dict(cand, detail=None))
+check("not while the record is replayed candle by candle", not c["ok"] and any("minute-by-minute" in x for x in c["needs"]), c)
+check("a bot on 1-minute candles needs nothing finer", realism.copy_ready(dict(cand, detail=None, live={"timeframe": "1m"}))["ok"])
 c = realism.copy_ready(dict(cand, frozen={"on": "2026-12-20"}))
 check("a frozen record is never copied", not c["ok"] and any("frozen" in x for x in c["needs"]), c)
 
