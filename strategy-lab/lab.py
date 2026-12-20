@@ -95,6 +95,11 @@ DETAIL_BUDGET_X = 6       # ... or this many times the strategy's last run, whic
 LABELLED_EVERY = int(os.environ.get("LAB_LABELLED_EVERY", "7"))  # days between runs of the labelled 45-day backtest
 # The runner's live paper copies (runner/hub.py), read-only: each copy's started.json and events.jsonl (spot lab only).
 RUNNER_DIR = os.environ.get("LAB_RUNNER_DIR", "/runner")
+HL_COPY = "__hl"  # a runner copy on Hyperliquid (USDC perpetuals, 2026-12-20): its folder is the bot's name plus this
+
+def binance_pair(pair):
+    """The lab's spot pair for a Hyperliquid copy's pair (BTC/USDC:USDC -> BTC/USDT), so its trades line up with the replay."""
+    return str(pair or "").split("/")[0] + "/USDT" if pair else pair
 
 def due(last_day, last_rev, now):
     """Run once a day from RUN_HOUR, and at once when new code has been deployed since the last finished run."""
@@ -1393,9 +1398,12 @@ def engine_counts(results):
             k = (r.get("detail_note") or "not replayed minute by minute").removeprefix("it ").split(" (")[0].split(",")[0]
             why[k] = why.get(k, 0) + 1
     gaps = sorted(r["live_copy"]["gap_points"] for r in results if (r.get("live_copy") or {}).get("gap_points") is not None)
+    hl_gaps = sorted(r["live_copy_hl"]["gap_points"] for r in results if (r.get("live_copy_hl") or {}).get("gap_points") is not None)
     return {"records": len(ok), "minute_by_minute": sum(bool(r.get("detail")) for r in ok), "candle_by_candle": why,
             "size_limits": sum(((r.get("realism") or {}).get("size_limit") or {}).get("limit_usd") is not None for r in ok),
-            "live_copies": len(gaps), "live_copy_median_gap_points": gaps[len(gaps) // 2] if gaps else None}
+            "live_copies": len(gaps), "live_copy_median_gap_points": gaps[len(gaps) // 2] if gaps else None,
+            "live_copies_hyperliquid": len(hl_gaps), "live_copy_hl_median_gap_points": hl_gaps[len(hl_gaps) // 2] if hl_gaps else None,
+            "copy_ready": sum(1 for r in results if (r.get("copy_ready") or {}).get("ok"))}
 
 def run_once():
     t0 = time.time(); today = dt.datetime.utcnow().date()
@@ -1601,14 +1609,17 @@ def run_once():
             log("again, alone:", r["strategy"]); results[i] = one(items[i], retry=True)
     if not FUT:  # the runner's live paper copies against the replay of the same days (2026-12-09)
         by = {r["strategy"]: r for r in results}
-        jobs = [(n, day, ev) for n, (day, ev) in live_copies().items() if (by.get(n) or {}).get("status") == "ok"]
+        base_of = lambda n: n[:-len(HL_COPY)] if n.endswith(HL_COPY) else n
+        jobs = [(n, day, ev) for n, (day, ev) in live_copies().items() if (by.get(base_of(n)) or {}).get("status") == "ok" and not by[base_of(n)].get("frozen")]
         def copy_gap(job):
-            n, day, ev = job; r = by[n]
+            n, day, ev = job; b = base_of(n); r = by[b]
             if day >= today:
                 return n, {"since": str(day), "status": "its first full day is not over yet"}
-            meta = reg["strategies"][n]; bdir = slots.get()
+            if n.endswith(HL_COPY):  # its pairs are Hyperliquid's: line them up with the replay's Binance pairs
+                ev = [dict(e, pair=binance_pair(e.get("pair"))) for e in ev]
+            meta = reg["strategies"][b]; bdir = slots.get()
             try:
-                rep = backtest(n, day, market=bool(meta.get("market_orders")), keep=True, detail=r.get("detail"), bdir=bdir)
+                rep = backtest(b, day, market=bool(meta.get("market_orders")), keep=True, detail=r.get("detail"), bdir=bdir)
                 raw = rep.pop("_raw", None)
                 if raw is None: return n, {"since": str(day), "status": "the replay of the same days did not run: " + str(rep.get("error"))[:160]}
                 start_ms = int(dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc).timestamp() * 1000)
@@ -1619,8 +1630,17 @@ def run_once():
                 slots.put(bdir)
         with ThreadPoolExecutor(max_workers=RUN_WORKERS) as pool:
             for n, v in pool.map(copy_gap, jobs):
-                by[n]["live_copy"] = v; log("live copy", n, v.get("gap_points"), v.get("status") or "")
+                hl = n.endswith(HL_COPY)
+                by[base_of(n)]["live_copy_hl" if hl else "live_copy"] = dict(v, venue="hyperliquid" if hl else "binance")
+                log("live copy", n, v.get("gap_points"), v.get("status") or "")
     luck = finish_realism(results, dstats, phases)
+    if not FUT:  # whether users may copy each bot at a stage (2026-12-20): realism.copy_ready
+        for r in results:
+            try:
+                cr = realism.copy_ready(r)
+                if cr: r["copy_ready"] = cr
+            except Exception as e:
+                log("copy check not worked out for", r.get("strategy"), repr(e)[:160])
     try: publish_sealed(reg, results, sealed_curves, today)
     except Exception as e: log("sealed runs not published:", repr(e)[:200])
     results = split_sealed(reg, results)  # from here on, only what may be public

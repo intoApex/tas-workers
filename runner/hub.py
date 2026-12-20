@@ -16,6 +16,13 @@ replay of the same days starts as empty as the copy did; the lab publishes the g
 touches a heartbeat file every loop; a copy whose heartbeat is older than STALE_HOURS when it is planned again starts over.
 When the lab's results change which bots qualify, the hub exits and Docker starts it again with the new list.
 
+Since 2026-12-20 (engine fix 2, owner: "live paper copies on Hyperliquid for every Candidate") every bot at a stage also
+gets a second copy on Hyperliquid, the venue Pro users will copy on first: the same frozen file, dry run, on Hyperliquid's
+USDC perpetuals at 1x (a spot bot's long is a 1x long perpetual there), so its prices, fees and hourly funding are the ones a
+user would get. Its folder and name end in "__hl" (RUNNER_HL_MAX copies). The lab compares it with its replay every day
+(live_copy_hl), and a bot can only be copied by users after 14 days of the two agreeing (copy_ready). A file that writes
+Binance's USDT pairs into its code, or needs more history than Hyperliquid serves, can't run there and is listed as refused.
+
 Run: python3 hub.py (inside the freqtrade image; compose.yaml service runner-signals, always on since 2026-12-09).
 Tests, no Freqtrade and no network: python3 tests/test_runner_hub.py
 """
@@ -31,6 +38,9 @@ PORT = int(os.environ.get("RUNNER_PORT", "8090"))
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,79}$")              # a Python class name; nothing else reaches a path or a URL
 RECENT = 50                                                       # events per strategy in the public file
 MAX_COPIES = int(os.environ.get("RUNNER_MAX", "4"))               # each copy is a Freqtrade process of about 250 MB (4 since 2026-12-12)
+HL_MAX = int(os.environ.get("RUNNER_HL_MAX", "2"))               # copies on Hyperliquid, for bots at a stage (2026-12-20)
+HL_SUFFIX = "__hl"                                                # a Hyperliquid copy's name: the bot's name plus this
+HL_STARTUP_MAX = 4500                                             # Hyperliquid serves about 5,000 candles of history per request
 STALE_HOURS = 1                                                   # a copy idle longer than this starts over, at the next midnight
 STAGE_ORDER = {"proven_paper": 0, "candidate": 1}
 KEYS = ("pair", "trade_id", "direction", "open_rate", "close_rate", "amount", "stake_amount", "open_date", "close_date",
@@ -100,6 +110,52 @@ def offered(results=None, limit=MAX_COPIES):
     return out
 
 
+def hl_picks(results, limit=HL_MAX):
+    """Bots that get a copy on Hyperliquid: every bot at a stage (proven on paper, then candidate), best first. Pure."""
+    rows = []
+    for r in (results or {}).get("results", []):
+        n = r.get("strategy")
+        if isinstance(n, str) and NAME.match(n) and len(n) + len(HL_SUFFIX) <= 80 and r.get("status") == "ok" and r.get("stage") in STAGE_ORDER:
+            st = ((r.get("realism") or {}).get("after_costs") or {}).get("profit_total_stressed")
+            rows.append((STAGE_ORDER[r["stage"]], -(st if st is not None else -1e9), n))
+    return [n for _, _, n in sorted(rows)][:limit]
+
+
+def offered_all(results=None):
+    """Every copy the hub runs: the Binance copies (offered), then the Hyperliquid copies of bots at a stage."""
+    return offered(results) + [n + HL_SUFFIX for n in hl_picks(results)]
+
+
+def hl_refusal(src):
+    """Why a strategy file can't run as written on Hyperliquid, or None. Reads it, never runs it."""
+    import ast
+    try:
+        tree = ast.parse(src)
+    except (SyntaxError, ValueError):
+        return "its file does not parse"
+    docs = {id(b[0].value) for b in [tree.body] + [n.body for n in ast.walk(tree) if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))]
+            if b and isinstance(b[0], ast.Expr) and isinstance(b[0].value, ast.Constant)}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and re.search(r"USDT|BUSD", n.value):
+            return "it writes Binance's USDT pairs into its code, and Hyperliquid trades in USDC"
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "startup_candle_count" for t in n.targets):
+            v = n.value.value if isinstance(n.value, ast.Constant) else None
+            if isinstance(v, int) and v > HL_STARTUP_MAX:
+                return f"it needs {v} candles of history, more than Hyperliquid serves"
+    return None
+
+
+def to_hyperliquid(c):
+    """The lab's config moved to Hyperliquid: the same coins as USDC perpetuals, isolated margin, at the strategy's own
+    leverage (1x for a spot bot: no leverage() method). Same $1,000 paper wallet, 5 open trades and order rules."""
+    coins = [p.split("/")[0] for p in c["exchange"]["pair_whitelist"]]
+    c["exchange"] = {"name": "hyperliquid", "key": "", "secret": "", "pair_whitelist": [f"{b}/USDC:USDC" for b in coins], "pair_blacklist": []}
+    c["stake_currency"] = "USDC"
+    c["trading_mode"] = "futures"
+    c["margin_mode"] = "isolated"
+    return c
+
+
 def next_midnight(t):
     """The next 00:00 UTC after Unix time t, in Unix seconds."""
     d = dt.datetime.fromtimestamp(t, dt.timezone.utc)
@@ -125,6 +181,9 @@ def copy_state(d, t):
 
 def plan(name, registry, results):
     """How to run one strategy, or (None, why) if it can't be run as the lab ran it. Pure: reads only what it is given."""
+    if name.endswith(HL_SUFFIX):
+        p, why = plan(name[:-len(HL_SUFFIX)], registry, results)
+        return (dict(p, name=name, cls=p["name"], venue="hyperliquid"), None) if p else (None, why)
     meta = (registry.get("strategies") or {}).get(name)
     if not meta or not meta.get("file"):
         return None, "not in the lab's registry"
@@ -151,6 +210,8 @@ def config_for(p, base, market_cfg):
             c[k] = {**c.get(k, {}), **v}
     if p["timeframe"]:
         c["timeframe"] = p["timeframe"]
+    if p.get("venue") == "hyperliquid":
+        c = to_hyperliquid(c)
     c["dry_run"] = True
     c["exchange"]["key"] = ""
     c["exchange"]["secret"] = ""
@@ -176,6 +237,11 @@ def prepare(p, base, market_cfg, lab=LAB, ud=UD):
         got = hashlib.sha256(f.read()).hexdigest()
     if got != p["sha256"]:
         raise RuntimeError(f"{p['file']} has changed since the lab first saw it ({got[:12]} != {p['sha256'][:12]})")
+    if p.get("venue") == "hyperliquid":
+        with open(src, encoding="utf-8", errors="ignore") as f:
+            why = hl_refusal(f.read())
+        if why:
+            raise RuntimeError("not on Hyperliquid: " + why)
     d = os.path.join(ud, p["name"])
     os.makedirs(os.path.join(d, "strategies"), exist_ok=True)
     shutil.copyfile(src, os.path.join(d, "strategies", p["file"]))
@@ -247,8 +313,10 @@ class Book:
         with self.lock:
             return {"as_of": now(),
                     "about": "TradingAgentStack runner: live paper copies of Strategy Lab bots, every fill as it happens. Paper money: no real "
-                             "order is placed. Same 20 coins, rules and $1,000 paper wallet as the lab (Binance spot prices). Not financial advice.",
-                    "strategies": {n: {"open": sorted(self.open[n].values(), key=lambda x: str(x.get("open_date"))),
+                             "order is placed. Same 20 coins, rules and $1,000 paper wallet as the lab. A copy named <bot>__hl runs on "
+                             "Hyperliquid's USDC perpetuals at the bot's own leverage (1x for spot bots), with Hyperliquid's prices, fees and "
+                             "funding; the others on Binance spot prices, like the lab. Not financial advice.",
+                    "strategies": {n: {"venue": "hyperliquid" if n.endswith(HL_SUFFIX) else "binance", "open": sorted(self.open[n].values(), key=lambda x: str(x.get("open_date"))),
                                        "recent": list(reversed(self.recent[n])), "fills": self.total[n], "last_fill": self.last.get(n),
                                        **({"process": status[n]} if status and n in status else {})}
                                    for n in sorted(self.names)}}
@@ -365,13 +433,13 @@ def exit_note(d, code, now_iso=None):
 
 def main():
     results = load_json(os.path.join(LAB_PUB, "results.json"), {}) or {}
-    names = offered(results)
+    names = offered_all(results)
     registry = load_json(os.path.join(LAB, "registry.json"), {}) or {}
     base = load_json(os.path.join(LAB_CFG, "config.json"))
     market_cfg = load_json(os.path.join(LAB_CFG, "market-orders.json"), {})
     if not base:
         raise SystemExit("the lab's config.json is missing")
-    runs, refused, waits = {}, {}, {}
+    runs, refused, waits, classes = {}, {}, {}, {}
     t0 = time.time()
     for n in names:
         p, why = plan(n, registry, results)
@@ -382,6 +450,7 @@ def main():
         kind, when = copy_state(d, t0) if os.path.isdir(d) else ("wait", next_midnight(t0))
         try:
             runs[n] = prepare(p, base, market_cfg)
+            classes[n] = p.get("cls", n)
         except Exception as e:
             refused[n] = str(e)[:200]
             continue
@@ -408,7 +477,8 @@ def main():
     def write_status():
         save_json(os.path.join(PUB, "status.json"), {"as_of": now(), "offered": names, "running": status(), "memory": container_memory(), "refused": refused,
                                                       "picked_by": "the lab's stages, then records up after stressed costs with both checks passed "
-                                                                   f"(up to {MAX_COPIES}), then runner/strategies.json",
+                                                                   f"(up to {MAX_COPIES}), then runner/strategies.json; and on Hyperliquid "
+                                                                   f"(<bot>__hl), every bot at a stage (up to {HL_MAX})",
                                                       "note": "Paper money only. The hub holds no exchange keys. A new copy starts at 00:00 UTC."})
 
     def stop_all():
@@ -448,7 +518,7 @@ def main():
                 procs.pop(n)
             if t >= state[n]["next_start"]:
                 procs[n] = subprocess.Popen(["freqtrade", "trade", "--config", os.path.join(d, "config.json"), "--userdir", d,
-                                             "--strategy-path", os.path.join(d, "strategies"), "--strategy", n,
+                                             "--strategy-path", os.path.join(d, "strategies"), "--strategy", classes[n],
                                              "--db-url", f"sqlite:///{d}/paper.sqlite", "--logfile", os.path.join(d, "freqtrade.log")],
                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=run_env())
                 state[n]["since"] = now()
@@ -458,7 +528,7 @@ def main():
             # 2026-12-14: signals.json was written only at start (before the copies run) and on a fill, so after a quiet
             # restart it showed every copy as not running with a two-day-old as_of. Refresh it every 10 minutes too.
             publish()
-            want = offered(load_json(os.path.join(LAB_PUB, "results.json"), {}) or {})
+            want = offered_all(load_json(os.path.join(LAB_PUB, "results.json"), {}) or {})
             if want != names:
                 log("the lab's picks changed:", names, "->", want, "| restarting")
                 stop_all()

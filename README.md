@@ -105,6 +105,20 @@ warm-up, so a replay that starts later sees the same signals):
 
 Test: `python3 tests/test_lab_fixed_past.py` (rules, no Freqtrade).
 
+## Live paper copies on Hyperliquid, and when a bot may be copied (since 2026-12-20)
+
+Pro users will copy bots on Hyperliquid first, so a replay on Binance candles is not enough to offer a bot. Every bot at
+a stage (Candidate, Proven on paper) gets a second live paper copy in the runner (`runner/hub.py`, folder `<bot>__hl`,
+up to `RUNNER_HL_MAX`): the same frozen file, dry run, on Hyperliquid's USDC perpetuals at the bot's own leverage (1x for a
+spot bot), so its prices, fees and hourly funding are a user's. A file that writes Binance's USDT pairs into its code, or
+needs more history than Hyperliquid serves, can't run there and is listed under `refused` in runner/status.json.
+
+Each day the Lab compares that copy with its replay of the same days (`live_copy_hl`, pairs lined up by coin) and works out
+`copy_ready` for every bot at a stage: `ok` only with a Candidate stage, both checks clean, a record still running, and
+14 days of the Hyperliquid copy within 2 points of the replay with at least 80% of its trades made; otherwise `needs` says
+what is missing. The summary counts the copies and the bots ready (`minute_by_minute.live_copies_hyperliquid`,
+`copy_ready`). Tests: `python3 tests/test_runner_hub.py`, `python3 tests/test_lab_copy_ready.py`.
+
 ## The one thing that cannot be fetched again
 
 Everything here can be rebuilt from public sources except the daily share prices behind our own vault records (Paradex,

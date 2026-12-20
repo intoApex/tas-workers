@@ -408,6 +408,45 @@ def compare_live(replay, events, start_ms, mark, wallet=1000.0):
             "per_matched_trade_gap_points": None if per_trade is None else round(per_trade, 4)}
 
 
+# ---- copying (2026-12-20, engine fix 2) ----------------------------------------------------------------------------
+# A bot may be offered for copying (Pro) only when the Lab's record and a live paper copy on the venue users copy on
+# (Hyperliquid first) have agreed for a while: a replay can be right and still not be what a user would get there.
+COPY_DAYS, COPY_GAP, COPY_MATCH = 14, 2.0, 0.8
+
+
+def copy_ready(r):
+    """{"ok", "needs"} for a spot bot at a stage or with a Hyperliquid copy, else None. needs: what is missing, in plain words."""
+    if r.get("status") != "ok":
+        return None
+    st, lc = r.get("stage"), r.get("live_copy_hl")
+    staged = st in ("candidate", "proven_paper")
+    if not staged and not lc:
+        return None
+    needs = []
+    if not staged:
+        needs.append("reach Candidate: 30 days and 30 trades, up after stressed costs and ahead of 95% of its random twins")
+    if r.get("lookahead_bias") is not False:
+        needs.append("a clean lookahead check")
+    if r.get("recursive_ok") is not True:
+        needs.append("a clean warm-up check")
+    if r.get("frozen"):
+        needs.append("a record that is still running (this one is frozen)")
+    if not lc or lc.get("days") is None:
+        needs.append("a live paper copy on Hyperliquid")
+    else:
+        d = float(lc.get("days") or 0)
+        if d < COPY_DAYS:
+            needs.append(f"{COPY_DAYS} days of its live copy on Hyperliquid ({d:.0f} so far)")
+        g = lc.get("gap_points")
+        if g is None or abs(float(g)) > COPY_GAP:
+            needs.append(f"its Hyperliquid copy within {COPY_GAP:g} points of the replay over the same days ("
+                         + ("not measured yet" if g is None else f"{float(g):+.2f} now") + ")")
+        rt, m = int(lc.get("replay_trades") or 0), int(lc.get("matched") or 0)
+        if rt and m / rt < COPY_MATCH:
+            needs.append(f"its Hyperliquid copy making at least {COPY_MATCH:.0%} of the replay's trades ({m} of {rt} so far)")
+    return {"ok": not needs, "needs": needs}
+
+
 # ---- 3. holding, matched to time in market -------------------------------------------------------------------------
 
 def basket_hourly(candles, pairs, hours):
