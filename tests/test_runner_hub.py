@@ -164,5 +164,46 @@ with tempfile.TemporaryDirectory() as t:
     check("no cap set: limit left out", "limit_mb" not in hub.container_memory(cg))
     check("no cgroup files: empty, no error", hub.container_memory(os.path.join(t, "none")) == {})
 
+# Hyperliquid copies (engine fix 2, 2026-12-20): every bot at a stage gets a second copy on Hyperliquid
+res_hl = {"results": [
+    {"strategy": "Cand", "status": "ok", "stage": "candidate", "realism": {"after_costs": {"profit_total_stressed": 0.05}}},
+    {"strategy": "Proven", "status": "ok", "stage": "proven_paper", "realism": {"after_costs": {"profit_total_stressed": 0.01}}},
+    {"strategy": "Testing", "status": "ok", "stage": "testing", "realism": {"after_costs": {"profit_total_stressed": 0.5}}},
+    {"strategy": "Dip", "status": "ok", "stage": "candidate", "live": {"timeframe": "5m"}}]}
+check("Hyperliquid copies go to bots at a stage only, proven first", hub.hl_picks(res_hl, limit=5) == ["Proven", "Cand", "Dip"], hub.hl_picks(res_hl, limit=5))
+check("and are capped by RUNNER_HL_MAX", len(hub.hl_picks(res_hl)) == min(3, hub.HL_MAX))
+check("every copy: the Binance ones, then <bot>__hl", hub.offered_all(res_hl)[-len(hub.hl_picks(res_hl)):] == [n + "__hl" for n in hub.hl_picks(res_hl)])
+ph, _ = hub.plan("Dip__hl", registry, results)
+check("a Hyperliquid copy runs the bot's own class from its own frozen file", ph["name"] == "Dip__hl" and ph["cls"] == "Dip" and ph["file"] == "dip.py" and ph["sha256"] == sha and ph["venue"] == "hyperliquid")
+ch = hub.config_for(ph, base, market_cfg)
+check("on Hyperliquid: the same 20 coins as USDC perpetuals, isolated, dry run, no key",
+      ch["exchange"]["name"] == "hyperliquid" and ch["exchange"]["pair_whitelist"] == [p.split("/")[0] + "/USDC:USDC" for p in base["exchange"]["pair_whitelist"]]
+      and ch["stake_currency"] == "USDC" and ch["trading_mode"] == "futures" and ch["margin_mode"] == "isolated"
+      and ch["dry_run"] is True and ch["exchange"]["key"] == "" and ch["exchange"]["secret"] == "")
+check("the same $1,000 wallet, 5 open trades and order rules as the lab", ch["dry_run_wallet"] == base["dry_run_wallet"] and ch["max_open_trades"] == base["max_open_trades"]
+      and ch["entry_pricing"] == base["entry_pricing"] and ch["exchange"]["enable_ws"] is False)
+check("its fills go to the collector under its own name", ch["webhook"]["url"].endswith("/event/Dip__hl") and ch["bot_name"] == "tas-runner-Dip__hl")
+check("the Binance config is untouched", base["exchange"]["name"] == "binance" and base["stake_currency"] == "USDT")
+check("a file that writes USDT pairs can't run on Hyperliquid", "USDT" in (hub.hl_refusal("class A:\n    def f(self):\n        return 'BTC/USDT'\n") or ""))
+check("USDT in a docstring is fine", hub.hl_refusal('"""Trades Binance USDT pairs in the lab."""\nclass A:\n    """USDT"""\n    x = 1\n') is None)
+check("a file that needs more history than Hyperliquid serves can't run there", "history" in (hub.hl_refusal("class A:\n    startup_candle_count = 6000\n") or ""))
+check("a file built from the stake currency is fine", hub.hl_refusal("class A:\n    startup_candle_count = 400\n    def f(self):\n        s = self.config['stake_currency']\n        return f'BTC/{s}'\n") is None)
+with tempfile.TemporaryDirectory() as t:
+    lab, ud = os.path.join(t, "lab"), os.path.join(t, "ud")
+    os.makedirs(os.path.join(lab, "strategies"))
+    open(os.path.join(lab, "strategies", "dip.py"), "wb").write(b"class Dip(IStrategy):\n    timeframe = '5m'\n")
+    d = hub.prepare(ph, base, market_cfg, lab=lab, ud=ud)
+    check("a Hyperliquid copy has its own folder", d.endswith("Dip__hl") and json.load(open(os.path.join(d, "config.json")))["exchange"]["name"] == "hyperliquid")
+    bad = b"class Dip(IStrategy):\n    timeframe = '5m'\n    def informative_pairs(self):\n        return [('BTC/USDT', '5m')]\n"
+    open(os.path.join(lab, "strategies", "dip.py"), "wb").write(bad)
+    try:
+        hub.prepare(dict(ph, sha256=hashlib.sha256(bad).hexdigest()), base, market_cfg, lab=lab, ud=ud); r = False
+    except RuntimeError as e:
+        r = "not on Hyperliquid" in str(e)
+    check("prepare refuses it with the reason, for status.json", r)
+src_hub = open(os.path.join(REPO, "runner", "hub.py")).read()
+check("the process runs the bot's class, not the copy's name", '"--strategy", classes[n]' in src_hub)
+check("a restart compares every copy, both venues", "want = offered_all(" in src_hub and "names = offered_all(results)" in src_hub)
+
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)

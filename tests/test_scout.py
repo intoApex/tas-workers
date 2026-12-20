@@ -90,6 +90,8 @@ with tempfile.TemporaryDirectory() as t:
     check("a card with an email address is refused", any("email" in x for x in f), f)
     f, _, _ = sc.check_file(write(spot, "TASRsiWrongTf1h", cardkw={"timeframe": "4h"}), set(), False, t)
     check("the card's timeframe must match the file", any("timeframe" in x for x in f), f)
+    f, _, _ = sc.check_file(write(spot, "TASRsiUsdt1h", extra='        btc = self.dp.get_pair_dataframe("BTC/USDT", self.timeframe)\n'), set(), False, t)
+    check("a pair name with USDT written in is refused (a copy on Hyperliquid trades USDC)", any("quote currency" in x for x in f), f)
     p = write(spot, "badname1h"); f, _, _ = sc.check_file(p, set(), False, t)
     check("names must start with TAS", any("TAS followed by" in x for x in f), f)
     src = open(write(spot, "TASRsiNoDoc1h")).read().replace("Source:", "From:"); open(os.path.join(spot, "TASRsiNoDoc1h.py"), "w").write(src)
