@@ -431,6 +431,8 @@ def copy_ready(r):
         needs.append("a clean warm-up check")
     if r.get("frozen"):
         needs.append("a record that is still running (this one is frozen)")
+    if not r.get("detail") and (r.get("live") or {}).get("timeframe") != "1m":
+        needs.append("a minute-by-minute replay (this record is replayed candle by candle)")
     if not lc or lc.get("days") is None:
         needs.append("a live paper copy on Hyperliquid")
     else:
