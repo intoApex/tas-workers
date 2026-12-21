@@ -1,0 +1,22 @@
+{
+ "id": "TASSupertrendRegimeTp4h",
+ "title": "Supertrend flip with a daily EMA(50) regime (BYTtrade st4h_ema50_1d)",
+ "found": "2026-12-22",
+ "source": {
+  "kind": "repo",
+  "url": "https://github.com/byttrade-org/free-crypto-trading-bot/blob/main/docs/research.md",
+  "author": "BYTtrade (byttrade-org)",
+  "note": "One of four 4h trend specs published with an open backtest on 20 large Binance USDT-M perpetuals; the repo reports a weaker re-test on 2020 to 2022. Replaces our TASSupertrendRegime4h, whose take-profit could never fire (our mistake, not theirs)."
+ },
+ "rules": "Daily close above EMA(50): longs only; below: shorts only. Enter on a 4h Supertrend(10, 3.0) flip in that direction. Exits only by a stop 2 ATR from entry, a take-profit 10 ATR away and a trail 5 ATR behind the best price (ATR 14 on 4h, fixed at the signal candle).",
+ "assumptions": [
+  "The Lab's sizing (5 open trades, equal stakes, 1x) instead of 1% risk per trade",
+  "The Lab's 20 coins",
+  "Written from the published rules, not from their code"
+ ],
+ "why": "Published with an open backtest, its controls and its weak spots; their own re-test on 2020 to 2022 held up (PF 1.41). A forward test on the same 20 coins checks it on data nobody chose it on.",
+ "timeframe": "4h",
+ "board": "futures",
+ "family": "trend",
+ "expected_trades_30d": 25
+}

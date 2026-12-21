@@ -329,6 +329,30 @@ def scout_card(fname):
     except Exception: return {}
     return c if isinstance(c, dict) else {}
 
+def scout_static(path):
+    """scout_check.py's reads (all but the smoke run), run again by the Lab itself on a scouted file before it starts
+    (2026-12-22): the first thing wrong with it, or None. Until then the Lab trusted that the scout session had run them, and
+    a file whose take-profit could never fire got in."""
+    import importlib.util, types
+    try:
+        spec = importlib.util.spec_from_file_location("scout_check", os.path.join(HERE, "scout_check.py"))
+        sc = importlib.util.module_from_spec(spec); spec.loader.exec_module(sc); sc._lab = types.SimpleNamespace(admit=admit)
+        fails = sc.check_file(path, set(), False, None)[0]
+    except Exception as e: return "scout_check could not read it: " + repr(e)[:160]
+    return fails[0] if fails else None
+
+WITHDRAWN = os.environ.get("LAB_WITHDRAWN", os.path.join(HERE, "withdrawn.json"))
+
+def withdrawn_of(n, meta):
+    """Why one of our own files was taken off the Lab (withdrawn.json, 2026-12-22), or None. Only for code we wrote that did not
+    do what its page says; a community, paid or league file named there is ignored."""
+    src = str(meta.get("source") or "")
+    if not src.startswith("tas-workers:strategy-lab/") or park_exempt(meta, n): return None
+    try: w = (json.load(open(WITHDRAWN)).get("files") or {}).get(n)
+    except Exception: return None
+    if not isinstance(w, dict) or not w.get("why") or not w.get("replaced_by"): return None
+    return f"withdrawn by us on {w.get('on')}: {w['why']}. Replaced by {w['replaced_by']}."
+
 def install_scouted(reg, today):
     """Start up to SCOUT_PER_DAY scouted files a day (oldest card first). Each is read like a community file before it is
     copied in, never replaced once there, and refused if one of its classes already runs here."""
@@ -344,6 +368,7 @@ def install_scouted(reg, today):
         why, found = admit(open(f, errors="ignore").read())
         if not why and any(c in taken for c in found): why = "a strategy class with this name already runs here"
         if not why and not scout_card(b): why = "no card in " + os.path.basename(SCOUTED) + "/cards/"
+        if not why: why = scout_static(f)
         if why: refused[b] = why; log("scouted file not started:", b, why); continue
         if n_today >= SCOUT_PER_DAY: waiting.append(b); continue
         shutil.copyfile(f, os.path.join(UD, "strategies", b))
@@ -1468,6 +1493,14 @@ def realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today, keep=N
         log("daily returns not worked out for", n, repr(e)[:200])
     return out
 
+def earlier_curve(n, k): return f"{n}.record{k}"
+
+def keep_earlier_curve(n, k):
+    """Keep the curve of a record that is about to be replaced by a new one (a parked bot started again), so it stays a try."""
+    at = lambda x: os.path.join(PUB, "curves", re.sub(r"[^A-Za-z0-9_.-]", "_", x) + ".json")
+    try: shutil.copyfile(at(n), at(earlier_curve(n, k)))
+    except Exception as e: log("earlier record's curve not kept:", n, repr(e)[:160])
+
 def frozen_stats(n, today):
     """Daily stats for the luck adjustment of a frozen bot: its saved curve, flat (no trades, nothing held) from the day it
     froze to today, so every bot ever tried still counts as a try. None if its curve is not on disk."""
@@ -1671,8 +1704,15 @@ def run_once():
         if meta.get("file") and not str(meta.get("source") or "").startswith(("closed:", "sealed:")):  # a closed or sealed file's summary stays private
             r["inside"] = inside_of(meta["file"], n)
         if n not in names: r.update(status="not_loadable"); return r
+        wd = None if meta.get("retired") else withdrawn_of(n, meta)
+        if wd: meta["retired"] = wd; log("result", n, wd)
         if meta.get("retired"): r.update(status="retired", error=meta["retired"]); return r
-        if meta.get("earlier_records"): r["earlier_records"] = meta["earlier_records"]
+        if meta.get("earlier_records"):
+            r["earlier_records"] = meta["earlier_records"]
+            for k in range(1, len(meta["earlier_records"]) + 1):  # 2026-12-22: a bot that failed, was parked and started again is
+                st, _ = frozen_stats(earlier_curve(n, k), today)  # more than one try: its earlier records stay in the luck adjustment
+                if st:
+                    with lock: dstats[earlier_curve(n, k)] = st
         pk = meta.get("parked")
         if pk and park_exempt(meta, n): meta.pop("parked", None); pk = None  # paid after it was parked
         if pk:  # parked (2026-12-21): no replay until its retest day; then a fresh 45-day backtest decides
@@ -1703,6 +1743,7 @@ def run_once():
                     meta.setdefault("earlier_records", []).append({"from": meta["added"], "to": pk["on"], "profit_total": lv.get("profit_total"),
                                                                    "trades": lv.get("trades"), "max_drawdown": lv.get("max_drawdown_marked", lv.get("max_drawdown")),
                                                                    "why_stopped": pk.get("why")})
+                    if n not in hidden: keep_earlier_curve(n, len(meta["earlier_records"]))
                     drop_ck(n)
                 meta["unparked"] = {"on": str(today), "backtest": round(float(pt), 4), "after": pk.get("why")}
                 meta["added"] = str(today); meta.pop("parked", None)

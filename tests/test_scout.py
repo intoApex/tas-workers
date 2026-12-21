@@ -86,6 +86,40 @@ with tempfile.TemporaryDirectory() as t:
     check("a file without a card is refused", any("no card" in x for x in f), f)
     f, _, _ = sc.check_file(write(spot, "TASRsiNoUrl1h", cardkw={"source": {"kind": "x_post", "url": "", "author": "@a"}}), set(), False, t)
     check("a card without a source link is refused", any("source.url" in x for x in f), f)
+    for kind in ("youtube", "reddit"):  # 2026-12-22: the scout's own instructions name these kinds; the check refused them
+        f, _, _ = sc.check_file(write(spot, "TASRsi" + kind.title() + "1h", cardkw={"source": {"kind": kind, "url": "https://example.com/x", "author": "@a"}}), set(), False, t)
+        check(f"source kind {kind} is accepted", f == [], f)
+    # exits that can never fire (2026-12-22: three of our own bots ran for days without their exit)
+    CE = "\n    use_exit_signal = {sw}\n\n    def custom_exit(self, pair, trade, current_time, current_rate, current_profit, **kwargs):\n        return None\n"
+    def variant(c, tail="", swap=()):
+        p = write(spot, c); src = open(p).read()
+        for a, b in swap: assert a in src, a; src = src.replace(a, b)
+        open(p, "w").write(src + tail); return sc.check_file(p, set(), False, t)[0]
+    ZERO = (('dataframe.loc[dataframe["rsi"] > 60, "exit_long"] = 1', 'dataframe["exit_long"] = 0'),)
+    f = variant("TASDeadExit1h", CE.format(sw="False"), ZERO)
+    check("custom_exit with use_exit_signal = False is refused", len(f) == 1 and "custom_exit never runs" in f[0], f)
+    check("custom_exit with use_exit_signal = True passes", variant("TASLiveExit1h", CE.format(sw="True"), ZERO) == [])
+    f = variant("TASDeadSignal1h", "\n    use_exit_signal = False\n")
+    check("an exit signal with use_exit_signal = False is refused", len(f) == 1 and "ignores it" in f[0], f)
+    check("... but an exit signal that is always 0 is fine", variant("TASNoSignal1h", "\n    use_exit_signal = False\n", ZERO) == [])
+    f = variant("TASDeadStop1h", "\n    def custom_stoploss(self, *a, **k):\n        return None\n")
+    check("custom_stoploss without its switch is refused", len(f) == 1 and "use_custom_stoploss" in f[0], f)
+    check("... and passes with it", variant("TASLiveStop1h", "\n    use_custom_stoploss = True\n\n    def custom_stoploss(self, *a, **k):\n        return None\n") == [])
+    f = variant("TASDeadDca1h", "\n    def adjust_trade_position(self, *a, **k):\n        return None\n")
+    check("adjust_trade_position without its switch is refused", len(f) == 1 and "position_adjustment_enable" in f[0], f)
+    f = variant("TASMixinExit1h", "\n    use_exit_signal = False\n", ZERO + (("class TASMixinExit1h(IStrategy)", "class _Exits:\n    def custom_exit(self, *a, **k):\n        return None\n\n\nclass TASMixinExit1h(_Exits, IStrategy)"),))
+    check("a custom_exit inherited from a helper class in the file is seen", len(f) == 1 and "custom_exit never runs" in f[0], f)
+    rep = """│ TOTAL │     17 │ -0.64 │
+              EXIT REASON STATS
+┃        Exit Reason ┃ Exits ┃ Avg Profit % ┃
+│         force_exit │     4 │        21.59 │
+│ trailing_stop_loss │     6 │        -5.13 │
+│              TOTAL │    17 │        -0.64 │
+└────────────────────┴───────┴──────────────┘
+              MIXED TAG STATS
+│   x │  force_exit │  4 │"""
+    check("the report's trades and exits are read", sc.read_report(rep) == (17, [("force_exit", 4), ("trailing_stop_loss", 6)]), sc.read_report(rep))
+    check("no trades reads as 0, an unknown report as None", sc.read_report("No trades made.")[0] == 0 and sc.read_report("???")[0] is None)
     f, _, _ = sc.check_file(write(spot, "TASRsiMail1h", cardkw={"why": "sent by bob@example.com"}), set(), False, t)
     check("a card with an email address is refused", any("email" in x for x in f), f)
     f, _, _ = sc.check_file(write(spot, "TASRsiWrongTf1h", cardkw={"timeframe": "4h"}), set(), False, t)
@@ -106,6 +140,7 @@ with tempfile.TemporaryDirectory() as t:
         write(sd, c, cardkw={"found": found})
     write(sd, "TASBad1h", extra="        import os\n")
     write(sd, "TASNoCard1h", nocard=True)
+    write(sd, "TASFuture1h", extra='        dataframe["x"] = dataframe["close"].shift(-1)\n')  # skipped scout_check: the Lab's own read stops it
     open(os.path.join(lab.UD, "strategies", "Other.py"), "w").write(GOOD.format(c="TASD1hTwin", extra="", short="False").replace("TASD1hTwin", "TASD1h"))
     reg = {"files": {}}; today = dt.date(2026, 12, 21)
     lab.install_scouted(reg, today)
@@ -114,6 +149,7 @@ with tempfile.TemporaryDirectory() as t:
     check("each starts as an open bot with a link to its code", reg["files"].get("TASA1h.py") == "tas-workers:strategy-lab/lab-scouted/TASA1h.py", reg["files"])
     check("the rest wait for the next day", st["waiting"] == ["TASB1h.py"], st)
     check("a file the code read refuses never starts", "TASBad1h.py" in st["refused"] and not os.path.exists(os.path.join(lab.UD, "strategies", "TASBad1h.py")))
+    check("the Lab runs scout_check's reads itself before a file starts", "shift(-1)" in st["refused"].get("TASFuture1h.py", ""), st["refused"])
     check("a file without a card never starts", "TASNoCard1h.py" in st["refused"])
     check("a class that already runs here is refused", "already runs" in st["refused"].get("TASD1h.py", ""), st["refused"])
     reg2 = json.loads(json.dumps(reg)); lab.install_scouted(reg2, today)
@@ -125,7 +161,21 @@ with tempfile.TemporaryDirectory() as t:
     c = lab.scout_card("TASA1h.py")
     check("the card is found by file name", c.get("id") == "TASA1h" and c["source"]["author"] == "@someone")
 
-# ---- 3. wiring ----
+# ---- 3. withdrawn: our own files that did not do what their page says ----
+w = json.load(open(os.path.join(REPO, "strategy-lab", "withdrawn.json")))["files"]
+ours = {"source": "tas-workers:strategy-lab/scouted-futures/TASKeltnerAdx4h.py"}
+check("a named file of ours is withdrawn, with the reason and its replacement", "TASKeltnerAdxTp4h" in (lab.withdrawn_of("TASKeltnerAdx4h", ours) or ""))
+check("a community file named there would be ignored", lab.withdrawn_of("TASKeltnerAdx4h", {"source": "a/b@c:x.py"}) is None)
+check("a file that isn't named keeps running", lab.withdrawn_of("TASGrokBreakout5m", ours) is None)
+have = sc.repo_classes()
+check("every withdrawn file and its replacement are in the repo", all(k in have and v["replaced_by"] in have for k, v in w.items()), w)
+import glob
+for f in glob.glob(os.path.join(REPO, "strategy-lab", "scouted*", "*.py")):
+    if os.path.splitext(os.path.basename(f))[0] in w: continue
+    fails, _, _ = sc.check_file(f, set(), False, None)
+    check("passes today's check: " + os.path.basename(f), fails == [], fails)
+
+# ---- 4. wiring ----
 src = open(os.path.join(REPO, "strategy-lab", "lab.py")).read()
 run = src[src.index("def run_once():"):src.index("def code_sig(")]
 check("the daily run starts scouted files after described ones", run.index('install_described(reg["files"])') < run.index("install_scouted(reg, today)") < run.index("install_sealed(reg)"))

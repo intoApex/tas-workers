@@ -15,10 +15,18 @@ For each file it checks:
   - a read for the common ways a strategy sees the future: shift() by a negative number, centered rolling windows, back-fill,
     and whole-column statistics (max, min, mean, rank ...) taken in signal code, populate_* and helpers (each of those uses
     candles that come later);
+  - exits that can never fire (2026-12-22): a custom_exit or an exit signal while use_exit_signal is False, a custom_stoploss
+    without use_custom_stoploss = True, an adjust_trade_position without position_adjustment_enable = True. Freqtrade skips
+    each of these without a word, so the bot that runs is not the one its card describes;
   - its card, scouted[-futures]/cards/<Class>.json: id, title, found, source (kind, url, author), rules, assumptions, why,
     timeframe and board, matching the file;
   - with --smoke: a real Freqtrade backtest on made-up candles (harness/gen_data.py, harness/ft_offline.py, no network) to
-    prove the file loads and runs. It says how many trades it made; made-up candles say nothing about whether it works.
+    prove the file loads and runs. It says how many trades it made and what ended them; made-up candles say nothing about
+    whether it works. No trade at all is tried again on 20 coins over 60 days, and then fails the file, unless its card has
+    "rare": why the entry is so rare by design.
+
+The Lab runs the same reads again (all but the smoke run) before it starts a scouted file (lab.py, scout_static), so a file
+that skipped this check can't start either.
 
 Exit code 0 only if every file passes. Warnings are printed but don't fail a file.
 """
@@ -27,7 +35,7 @@ import ast, datetime as dt, glob, importlib.util, json, os, re, subprocess, sys,
 HERE = os.path.dirname(os.path.abspath(__file__))
 TIMEFRAMES = {"1m", "5m", "15m", "30m", "1h", "4h", "1d"}
 NAME_RE = re.compile(r"^TAS[A-Z][A-Za-z0-9]{2,59}$")
-KINDS = {"x_post", "repo", "tradingview", "paper", "blog", "forum", "video", "submission", "reply", "own_variant"}
+KINDS = {"x_post", "youtube", "repo", "tradingview", "paper", "blog", "forum", "reddit", "video", "submission", "reply", "own_variant"}
 CARD_KEYS = ("id", "title", "found", "source", "rules", "assumptions", "why", "timeframe", "board")
 REDUCERS = {"max", "min", "mean", "median", "std", "var", "sum", "quantile", "rank", "idxmax", "idxmin", "cummax", "cummin"}
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -100,6 +108,36 @@ def lint(tree):
     return fails, warns
 
 
+def dead_exits(tree, cls):
+    """Exits the file writes that Freqtrade never runs, because the switch for them is off. Settings and methods are read from
+    the class and from the helper classes in the same file that it inherits."""
+    classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
+    sets, funcs, seen = {}, {}, set()
+    def take(c):  # the class first, then its bases left to right: the first one that has a name wins, as in Python
+        if c.name in seen: return
+        seen.add(c.name)
+        for n in c.body:
+            if isinstance(n, ast.Assign):
+                for t in n.targets:
+                    if isinstance(t, ast.Name): sets.setdefault(t.id, _const(n.value))
+            elif isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and n.value is not None: sets.setdefault(n.target.id, _const(n.value))
+            elif isinstance(n, ast.FunctionDef): funcs.setdefault(n.name, n)
+        for b in c.bases:
+            if getattr(b, "id", None) in classes: take(classes[b.id])
+    take(cls)
+    fails = []
+    if sets.get("use_exit_signal", True) is False:
+        if "custom_exit" in funcs: fails.append("custom_exit never runs: use_exit_signal = False switches it off too. Set use_exit_signal = True (and leave exit_long and exit_short at 0 if there is no exit signal)")
+        for n in ast.walk(funcs["populate_exit_trend"]) if "populate_exit_trend" in funcs else []:
+            if not isinstance(n, ast.Assign): continue
+            names = {x.value for t in n.targets for x in ast.walk(t) if isinstance(x, ast.Constant) and isinstance(x.value, str)}
+            if names & {"exit_long", "exit_short"} and _const(n.value) not in (0, 0.0, False, (0, ""), (0, None)):
+                fails.append("populate_exit_trend writes an exit signal, but use_exit_signal = False ignores it"); break
+    if "custom_stoploss" in funcs and sets.get("use_custom_stoploss") is not True: fails.append("custom_stoploss never runs without use_custom_stoploss = True")
+    if "adjust_trade_position" in funcs and sets.get("position_adjustment_enable") is not True: fails.append("adjust_trade_position never runs without position_adjustment_enable = True")
+    return fails
+
+
 def basics(tree, cls, board):
     fails, warns = [], []
     body = cls.body; names = {}
@@ -158,38 +196,68 @@ def card_check(path, cls_name, tf, board):
 
 
 TF_MIN = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440}
-SMOKE_DAYS = 20
+SMOKE_DAYS, SMOKE_LONG = 20, 60
 SMOKE_PAIRS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "ARB")
 
 
-def smoke(path, cls_name, board, cache, tf, startup):
-    """A real Freqtrade backtest on made-up candles: SMOKE_DAYS days after the strategy's own warm-up. Returns
-    (failure or None, note)."""
+def smoke(path, cls_name, board, cache, tf, startup, rare=None):
+    """A real Freqtrade backtest on made-up candles: SMOKE_DAYS days after the strategy's own warm-up, then, if it made no
+    trade, all 20 coins over SMOKE_LONG days. Returns (failure or None, note)."""
+    fail, trades, exits = smoke_run(path, cls_name, board, cache, tf, startup, SMOKE_DAYS, SMOKE_PAIRS)
+    days, coins = SMOKE_DAYS, len(SMOKE_PAIRS)
+    if fail is None and trades == 0:
+        cfg = json.load(open(os.path.join(HERE, "config-futures.json" if board == "futures" else "config.json")))
+        every = tuple(p.split("/")[0] for p in cfg["exchange"]["pair_whitelist"])
+        fail, trades, exits = smoke_run(path, cls_name, board, cache, tf, startup, SMOKE_LONG, every); days, coins = SMOKE_LONG, len(every)
+        if fail is None and trades == 0:
+            if rare: return None, f"no trade on {coins} coins over {days} days of made-up candles; the card says why it is rare: {str(rare)[:160]}"
+            return (f"made no trade on {coins} coins over {days} days of made-up candles: read the entry rule again, it may never fire. If it is "
+                    'that rare by design, say why in the card ("rare")'), ""
+    if fail: return (fail, "") if not fail.startswith("skipped") else (None, "smoke run " + fail)
+    ended = ", ".join(f"{k} {v}" for k, v in exits) or "not read"
+    return None, (f"smoke run ok on made-up candles ({trades if trades is not None else '?'} trades in {days} days on {coins} coins; says nothing about "
+                  f"results). What ended them: {ended}. Every exit in the card's rules should be able to show up here (force_exit is only the end of the run)")
+
+
+def smoke_run(path, cls_name, board, cache, tf, startup, run_days, coins):
+    """(failure or None, trades, [(exit reason, count)]) for one backtest on made-up candles."""
     ft_offline = os.path.join(HERE, "harness", "ft_offline.py"); gen = os.path.join(HERE, "harness", "gen_data.py")
-    need = SMOKE_DAYS + 5 + -(-int(startup or 0) * TF_MIN.get(tf, 60) // 1440)
+    need = run_days + 5 + -(-int(startup or 0) * TF_MIN.get(tf, 60) // 1440)
     days = max(30, -(-need // 30) * 30)  # made-up candles are cached per length, in steps of 30 days
     data = os.path.join(cache, f"d{days}", "data", "binance")
     if not os.path.exists(os.path.join(data, "BTC_USDT-1m.feather")):
         r = subprocess.run([sys.executable, gen, data, str(days)], capture_output=True, text=True, timeout=1800)
-        if r.returncode != 0: return None, "smoke run skipped: made-up candles could not be generated: " + r.stderr[-200:]
+        if r.returncode != 0: return "skipped: made-up candles could not be generated: " + r.stderr[-200:], None, []
     cfg = json.load(open(os.path.join(HERE, "config-futures.json" if board == "futures" else "config.json")))
-    pairs = [p + ("/USDT:USDT" if board == "futures" else "/USDT") for p in SMOKE_PAIRS]
+    pairs = [p + ("/USDT:USDT" if board == "futures" else "/USDT") for p in coins]
     with tempfile.TemporaryDirectory() as t:
         ud = os.path.join(t, "ud"); os.makedirs(os.path.join(ud, "strategies"))
         cfgp = os.path.join(t, "config.json"); json.dump(cfg, open(cfgp, "w"))
-        end = dt.datetime.now(dt.timezone.utc).date(); start = end - dt.timedelta(days=SMOKE_DAYS)
+        end = dt.datetime.now(dt.timezone.utc).date(); start = end - dt.timedelta(days=run_days)
         args = [sys.executable, ft_offline, "backtesting", "-c", cfgp, "--userdir", ud, "--datadir", data, "--strategy", cls_name,
                 "--strategy-path", os.path.dirname(os.path.abspath(path)), "--timerange", start.strftime("%Y%m%d") + "-",
                 "--export", "none", "--cache", "none", "-p", *pairs]
         try: r = subprocess.run(args, capture_output=True, text=True, timeout=900)
-        except subprocess.TimeoutExpired: return "the smoke run took over 15 minutes", ""
+        except subprocess.TimeoutExpired: return "the smoke run took over 15 minutes", None, []
         out = r.stdout + r.stderr
         if r.returncode != 0:
             err = [l.split(" - ERROR - ", 1)[-1] for l in out.splitlines() if " - ERROR - " in l]
             err = err or [l for l in out.splitlines() if re.search(r"(Error|Exception)\b", l)]
-            return "the smoke run failed: " + (err[-1] if err else out[-300:]).strip()[:300], ""
-        m = re.search(r"│\s*TOTAL\s*│\s*(\d+)", out) or re.search(r"\|\s*TOTAL\s*\|\s*(\d+)", out)
-        return None, f"smoke run ok on made-up candles ({m.group(1) if m else '?'} trades in {SMOKE_DAYS} days on {len(pairs)} coins; says nothing about results)"
+            return "the smoke run failed: " + (err[-1] if err else out[-300:]).strip()[:300], None, []
+        return (None, *read_report(out))
+
+
+def read_report(out):
+    """(trades, [(exit reason, count)]) from Freqtrade's printed report. "No trades made" is 0; a report it can't read, None."""
+    m = re.search(r"[│|]\s*TOTAL\s*[│|]\s*(\d+)", out)
+    trades = int(m.group(1)) if m else (0 if "No trades made" in out else None)
+    exits, inside = [], False
+    for l in out.splitlines():
+        if "EXIT REASON STATS" in l: inside = True; continue
+        if inside and l.strip()[:1] in ("└", "+") and exits: break
+        m = re.match(r"\s*[│|]\s*([A-Za-z0-9_ ]+?)\s*[│|]\s*(\d+)\s*[│|]", l) if inside else None
+        if m and m.group(1) != "TOTAL": exits.append((m.group(1), int(m.group(2))))
+    return trades, exits
 
 
 def check_file(path, taken, do_smoke, cache):
@@ -209,11 +277,14 @@ def check_file(path, taken, do_smoke, cache):
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name)
     f2, w2, tf = basics(tree, cls, board); fails += f2; warns += w2
     f3, w3 = lint(tree); fails += f3; warns += w3
+    fails += dead_exits(tree, cls)
     fails += card_check(path, name, tf, board)
     if do_smoke and not fails:
         startup = next((_const(n.value) for n in cls.body if isinstance(n, ast.Assign)
                         and any(getattr(t_, "id", "") == "startup_candle_count" for t_ in n.targets)), 0)
-        f4, note = smoke(path, name, board, cache, tf, startup)
+        try: rare = json.load(open(os.path.join(os.path.dirname(os.path.abspath(path)), "cards", name + ".json"))).get("rare")
+        except Exception: rare = None
+        f4, note = smoke(path, name, board, cache, tf, startup, rare)
         if f4: fails.append(f4)
         if note: notes.append(note)
     return fails, warns, notes
