@@ -1,0 +1,22 @@
+{
+ "id": "TASSessionBtcReversalLS1h",
+ "title": "Bitcoin by session: bet against the last day by day and the last night by night (Wu and Pinsky)",
+ "found": "2026-12-21",
+ "source": {
+  "kind": "paper",
+  "url": "https://www.mdpi.com/1911-8074/19/9/692",
+  "author": "Zhefan Wu and Eugene Pinsky (Boston University)",
+  "note": "Preferred Bitcoin rule on 2016-2025 hourly data; the paper says its edge over holding is not statistically significant, and the holdout-picked Bitcoin rule lost to holding."
+ },
+ "rules": "Day 08:00-20:00 UTC, night 20:00-08:00 UTC. At 08:00 short Bitcoin if yesterday's day session rose, long if it fell; at 20:00 short if last night's session rose, long if it fell. Each position lasts its 12-hour session; a flat session is cash. No stop, no target. Bitcoin only, whole wallet, 1x.",
+ "assumptions": [
+  "The full-sample preferred rule (reversal both sessions at 08:00), not the holdout pick",
+  "A position continuing in the same direction is held, not closed and reopened",
+  "Binance USDT perpetual at 1x instead of Kraken spot, with its fees"
+ ],
+ "why": "The Lab already runs the paper's Ether half; the Bitcoin half is the one the paper itself doubts, so a forward test is the cleanest answer.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "session",
+ "expected_trades_30d": 30
+}

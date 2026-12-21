@@ -1,0 +1,22 @@
+{
+ "id": "TASEmaMacdRsiLS1h",
+ "title": "EMA 50/200 trend + MACD cross + RSI band, 3% target and 1.5% stop (TradingView AB 092)",
+ "found": "2026-12-21",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/YUB9WqZQ-1EMA-1MACD-1RSI-Crypto-Strategy-AB-092/",
+  "author": "abbhardwaj092",
+  "note": "Open-source TradingView strategy (Jul 31, 2025) suggesting 1H for BTC, ETH and SOL; no performance claim."
+ },
+ "rules": "Long: EMA 50 above EMA 200, MACD (12, 26, 9) line crosses above signal, RSI(14) 45-70. Short: EMA 50 below EMA 200, MACD line crosses below signal, RSI(14) 30-55. Exit at +3% or -1.5% from entry; no exit signal.",
+ "assumptions": [
+  "1x leverage (none stated)",
+  "The Lab's 20 coins on 1h, not only BTC, ETH and SOL",
+  "RSI bands include their ends"
+ ],
+ "why": "A textbook three-filter setup of the kind shared everywhere on TradingView, with a 2:1 target-to-stop; the Lab's MACD bots have no trend filter, RSI band or fixed target, so this tests whether the filters and the fixed bracket add anything.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "momentum",
+ "expected_trades_30d": 150
+}
