@@ -781,6 +781,51 @@ def freeze_reason(r):
         return "fell more than 30% from a peak (the graveyard, which a bot never leaves)"
     return None
 
+# The gate before the forward test (2026-12-21, owner: "we should only run strategies where the backtest is positive"; on the
+# lab's own data he chose a bar of -15% instead). Of 182 bots, the 45-day backtest on Nov 28 ranked what each did from Nov 28
+# to Dec 21 well (rank correlation 0.75): the bots whose backtest was below about -20% went up 1% of the time, median -16%.
+# A cut at 0% kept 12 of the 25 best and mostly bots that rarely trade (median 9 trades in 45 days), so the bar is -15%:
+#   - a new bot starts its forward record only if its 45-day backtest made more than PARK_BAR;
+#   - a running bot whose own forward record is at or below PARK_BAR after PARK_AFTER_DAYS days stops being replayed;
+#   - a parked bot stays listed with its numbers and the reason, and every PARK_RETEST_DAYS days gets a fresh 45-day backtest.
+#     Above the bar it starts again: a new forward record from that day, and an earlier record stays on its page as it was.
+# Paid runs (closed: and sealed: files, and described/ files listed in described/paid.json) are never parked, nor the AI
+# league's or the prompt tool's bots (their own seasons, run elsewhere), nor the yardsticks (holding the coins, and the leverage
+# ladder). The graveyard and the lookahead freeze come first.
+PARK_BAR = float(os.environ.get("LAB_PARK_BAR", "-0.15"))
+PARK_AFTER_DAYS = int(os.environ.get("LAB_PARK_AFTER_DAYS", "30"))
+PARK_RETEST_DAYS = int(os.environ.get("LAB_PARK_RETEST_DAYS", "30"))
+
+YARDSTICK = re.compile(r"^TAS(Hold|Lev)")  # holding the coins, and the leverage ladder (one rule at 1x to 10x): the yardsticks
+
+def park_exempt(meta, name=""):
+    """Paid runs are never parked, nor the yardsticks every record is compared with (holding Bitcoin or five coins, and the
+    leverage ladder): parking them would leave the comparisons without their control."""
+    if YARDSTICK.match(name or ""): return True
+    src = str(meta.get("source") or "")
+    if src.startswith(("closed:", "sealed:")): return True
+    if src.startswith("tas-workers:strategy-lab/" + os.path.basename(DESCRIBED) + "/"):
+        try: paid = json.load(open(os.path.join(DESCRIBED, "paid.json")))
+        except Exception: paid = {}
+        return os.path.basename(src) in paid
+    return False
+
+def park_new(bt, today):
+    """A new bot whose 45-day backtest is at or below the bar: parked before its forward record starts. None otherwise."""
+    pt = bt.get("profit_total")
+    if bt.get("status") != "ok" or pt is None or float(pt) > PARK_BAR: return None
+    return {"on": str(today), "kind": "backtest", "backtest": round(float(pt), 4),
+            "why": f"its 45-day backtest made {float(pt) * 100:+.1f}%, at or below the {PARK_BAR * 100:+.0f}% bar for starting a forward record",
+            "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
+
+def park_running(live, days, today):
+    """A running bot whose own forward record is at or below the bar after PARK_AFTER_DAYS days. None otherwise."""
+    pt = (live or {}).get("profit_total")
+    if (live or {}).get("status") != "ok" or pt is None or days < PARK_AFTER_DAYS or float(pt) > PARK_BAR: return None
+    return {"on": str(today), "kind": "record", "record": round(float(pt), 4), "record_days": days,
+            "why": f"its forward record was {float(pt) * 100:+.1f}% after {days} days, at or below the {PARK_BAR * 100:+.0f}% bar",
+            "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
+
 TRADE_FIELDS = ("pair", "is_short", "open_timestamp", "close_timestamp", "open_rate", "close_rate", "amount", "stake_amount",
                 "max_stake_amount", "profit_ratio", "profit_abs", "fee_open", "fee_close", "leverage", "exit_reason", "enter_tag",
                 "funding_fees", "nr_of_successful_entries")
@@ -1225,7 +1270,7 @@ def lookahead_backlog(deadline):
     try: prev = {r["strategy"]: r for r in json.load(open(os.path.join(PUB, "results.json"))).get("results", [])}
     except Exception: prev = {}
     prev.update(private_sealed())  # runs still sealed get their checks too (2026-12-18)
-    live = lambda n, m: not m.get("retired") and (prev.get(n) or {}).get("status") == "ok"
+    live = lambda n, m: not m.get("retired") and not m.get("parked") and (prev.get(n) or {}).get("status") == "ok"  # parked: no checks (2026-12-21)
     la = [("lookahead", n) for n, m in strategies.items()
           if m.get("lookahead_bias") is None and m.get("lookahead_tries", 0) < LOOKAHEAD_TRIES and live(n, m)]
     wu = [("warmup", n) for n, m in strategies.items()
@@ -1554,6 +1599,53 @@ def run_once():
             r["inside"] = inside_of(meta["file"], n)
         if n not in names: r.update(status="not_loadable"); return r
         if meta.get("retired"): r.update(status="retired", error=meta["retired"]); return r
+        if meta.get("earlier_records"): r["earlier_records"] = meta["earlier_records"]
+        pk = meta.get("parked")
+        if pk and park_exempt(meta, n): meta.pop("parked", None); pk = None  # paid after it was parked
+        if pk:  # parked (2026-12-21): no replay until its retest day; then a fresh 45-day backtest decides
+            p = prev.get(n) or {}
+            if today < dt.date.fromisoformat(pk["retest_on"]):
+                out = {k: v for k, v in p.items() if k not in ("seconds", "_retry")} if p.get("status") == "ok" else dict(r, status="ok")
+                out.update({k: r[k] for k in ("source", "lookahead_bias", "recursive_ok", "code_sha256", "inside", "scout",
+                                              "lookahead_detail", "recursive_detail", "earlier_records") if k in r})
+                out["parked"] = pk
+                if pk.get("kind") == "backtest": out["days_live"] = 0; out.pop("live", None)
+                elif p.get("live"):
+                    st, c = frozen_stats(n, today)  # a parked record still counts as tried, flat from the day it stopped
+                    with lock:
+                        if st: dstats[n] = st
+                        if c and n not in hidden: curves.append(c)
+                log("result", n, "parked", pk.get("on"), "retest", pk.get("retest_on"))
+                return out
+            bdir = slots.get(); running(n, True); t1 = time.time()
+            try:
+                bt = backtest(n, today - dt.timedelta(days=BACKTEST_DAYS), market=bool(meta.get("market_orders")), bdir=bdir)
+            finally:
+                running(n, False); slots.put(bdir)
+            if bt.get("status") == "ok": meta["labelled_on"] = str(today); bt["as_of"] = str(today)
+            pt = bt.get("profit_total")
+            if bt.get("status") == "ok" and pt is not None and float(pt) > PARK_BAR:  # above the bar: a new forward record from today
+                if pk.get("kind") == "record" and p.get("live"):
+                    lv = p["live"]
+                    meta.setdefault("earlier_records", []).append({"from": meta["added"], "to": pk["on"], "profit_total": lv.get("profit_total"),
+                                                                   "trades": lv.get("trades"), "max_drawdown": lv.get("max_drawdown_marked", lv.get("max_drawdown")),
+                                                                   "why_stopped": pk.get("why")})
+                    drop_ck(n)
+                meta["unparked"] = {"on": str(today), "backtest": round(float(pt), 4), "after": pk.get("why")}
+                meta["added"] = str(today); meta.pop("parked", None)
+                out = dict(r, status="ok", added=str(today), days_live=0, backtest=dict(bt, days=BACKTEST_DAYS, label="backtest"),
+                           unparked=meta["unparked"], seconds=round(time.time() - t1))
+                if meta.get("earlier_records"): out["earlier_records"] = meta["earlier_records"]
+                log("result", n, "unparked: backtest", pt)
+                return out
+            pk = dict(pk, retest_on=str(today + dt.timedelta(days=PARK_RETEST_DAYS)), retested_on=str(today),
+                      retest_backtest=(round(float(pt), 4) if pt is not None else None))
+            meta["parked"] = pk
+            out = {k: v for k, v in p.items() if k not in ("seconds", "_retry")} if p.get("status") == "ok" else dict(r, status=bt.get("status") or "ok")
+            out.update(parked=pk, backtest=dict(bt, days=BACKTEST_DAYS, label="backtest"), seconds=round(time.time() - t1))
+            if pk.get("kind") == "backtest": out["days_live"] = 0; out.pop("live", None)
+            log("result", n, "still parked: backtest", pt)
+            return out
         fz = meta.get("frozen")
         if fz and fz.get("kind") == "lookahead" and meta.get("lookahead_bias") is not True:
             meta.pop("frozen", None); fz = None  # a later check cleared it: replayed again from its first day
@@ -1602,6 +1694,15 @@ def run_once():
                 meta["market_orders"] = True; meta["lookahead_tries"] = 0
             r["backtest"] = dict(bt, days=BACKTEST_DAYS, label="backtest")
             r["status"] = bt.get("status")
+            # a bot not yet started (its first day or two, never had a record); a running bot that missed a day is not "new"
+            if days <= 1 and not pr.get("live") and not meta.get("unparked") and not park_exempt(meta, n):  # the gate (2026-12-21)
+                pk = park_new(bt, today)
+                if pk:
+                    meta["parked"] = r["parked"] = pk
+                    r["days_live"] = 0; r["seconds"] = round(time.time() - t1)
+                    log("result", n, "parked before its forward record:", bt.get("profit_total"))
+                    return r
+            if meta.get("unparked"): r["unparked"] = meta["unparked"]
             # The live, out-of-sample record that grows every day from the day the strategy was added.
             if days >= 1 and bt.get("status") == "ok":
                 code_sha = hashes.get(meta.get("file") or "")
@@ -1659,6 +1760,11 @@ def run_once():
             if why_fz:  # today's record is its last one (2026-12-20)
                 meta["frozen"] = r["frozen"] = {"on": str(today), "why": why_fz, "kind": "lookahead" if "lookahead" in why_fz else "graveyard"}
                 drop_ck(n)
+            elif r.get("live") and not park_exempt(meta, n):  # the gate for running bots (2026-12-21)
+                pk = park_running(r["live"], days, today)
+                if pk:
+                    meta["parked"] = r["parked"] = pk
+                    drop_ck(n)
             bad = [x.get("status") for x in (bt, r.get("live") or {}) if x.get("status") in ("timeout", "killed")]
             if bad == ["killed"] * len(bad) and bad and not retry and RUN_WORKERS > 1:
                 r["_retry"] = True  # killed while others ran: tried again alone after the others, before it counts
@@ -1731,12 +1837,15 @@ def run_once():
                "warmup_checked": sum(r.get("recursive_ok") is not None for r in results),
                "warmup_flagged": sum(r.get("recursive_ok") is False for r in results),
                "tried": sum(bool(r.get("live")) for r in results),
+               "parked": {"bar": PARK_BAR, "before_a_record": sum((r.get("parked") or {}).get("kind") == "backtest" for r in results),
+                          "record_below_bar": sum((r.get("parked") or {}).get("kind") == "record" for r in results),
+                          "started_again": sum(bool(r.get("unparked")) for r in results)},
                "candidates": sum(r.get("stage") == "candidate" for r in results),
                "proven_paper": sum(r.get("stage") == "proven_paper" for r in results),
                "cost_model_coins": len(costs), "luck": luck,
                "workers": RUN_WORKERS, "minute_by_minute": engine_counts(results),
                "seconds": round(time.time() - t0), "list_error": list_err, "download_error": dl_err,
-               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Next to the backtester's number each record shows a result after costs (order-book costs on market orders, the trade-through rule on limit orders), a stressed version, holding for the same exposure, 1,000 random-entry twins, a luck adjustment and its stage. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, grid and DCA bots whose replay takes more than a minute, and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. The AI league keeps the method its season started with. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze. Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run, and lets Freqtrade find classes written with a space before the bracket; the files themselves are unchanged. The backtester fills at candle prices; next to that number each record shows a result after costs (market orders pay what crossing Binance's order book cost, sampled every 15 minutes; a limit order counts only when the price traded through it), a stressed version in which every fill pays the 90th-percentile cost, holding the coins for the same time in market, how it compares with 1,000 random-entry twins, a luck adjustment for the number of strategies tried, and the stage it has reached. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, grid and DCA bots whose replay takes more than a minute, and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. Bots the runner copies live (live paper copies on the same rules, trading as each candle closes) are compared each day with the replay of the same days, and the gap is published. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that fell more than 30% from a peak (the graveyard, which it never leaves) or that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze.")}
+               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Next to the backtester's number each record shows a result after costs (order-book costs on market orders, the trade-through rule on limit orders), a stressed version, holding for the same exposure, 1,000 random-entry twins, a luck adjustment and its stage. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, grid and DCA bots whose replay takes more than a minute, and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. The AI league keeps the method its season started with. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze. Since Dec 21, 2026, a new strategy starts its forward record only if its 45-day backtest made more than -15%, and a strategy whose own record is at or below -15% after 30 days stops being replayed; a parked strategy stays listed with its numbers and the reason, and gets a fresh 45-day backtest every 30 days, starting a new record if it clears the bar (paid runs are never parked). Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run, and lets Freqtrade find classes written with a space before the bracket; the files themselves are unchanged. The backtester fills at candle prices; next to that number each record shows a result after costs (market orders pay what crossing Binance's order book cost, sampled every 15 minutes; a limit order counts only when the price traded through it), a stressed version in which every fill pays the 90th-percentile cost, holding the coins for the same time in market, how it compares with 1,000 random-entry twins, a luck adjustment for the number of strategies tried, and the stage it has reached. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, grid and DCA bots whose replay takes more than a minute, and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. Bots the runner copies live (live paper copies on the same rules, trading as each candle closes) are compared each day with the replay of the same days, and the gap is published. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that fell more than 30% from a peak (the graveyard, which it never leaves) or that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze. Since Dec 21, 2026, a new strategy starts its forward record only if its 45-day backtest made more than -15%, and a strategy whose own record is at or below -15% after 30 days stops being replayed; a parked strategy stays listed with its numbers and the reason, and gets a fresh 45-day backtest every 30 days, starting a new record if it clears the bar (paid runs are never parked).")}
     save_json(os.path.join(PUB, "results.json"), {"as_of": str(today), "summary": summary, "results": results, **({"league": league} if league else {})})
     save_json(os.path.join(PUB, "not-admitted.json"), {"as_of": str(today), "about": "Files from the pinned community collections that were read and not admitted, with the reason.", "files": reg.get("rejected", {})})
     save_json(os.path.join(PUB, "status.json"), summary)
