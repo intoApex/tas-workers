@@ -1229,6 +1229,27 @@ def league_outcome(s, cap_dd):
                 "retired_at": dt.datetime.utcfromtimestamp(int(hours[i]) / 1000).strftime("%Y-%m-%d %H:%M")}
     return {"value": round(float(eq[-1]), 2), "worst_drop": round(float(np.max(dd)), 6)}
 
+def league_counts(s, retired_at=None):
+    """A bot's trades as the league counts them (2026-12-22). The daily backtest keeps trading after a bot is retired, so
+    for a retired bot only the trades opened before that hour count, and only what had happened by then (DeepSeek was shown
+    with 1,267 trades when it was out after about 740). fees: what the exchange charged on every order, in dollars.
+    out_within_hour: trades closed within the hour they opened, which is how a stop set too close to the price shows up."""
+    until = None
+    if retired_at:
+        until = int(dt.datetime.strptime(retired_at, "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc).timestamp() * 1000)
+    trades = [t for t in s.get("trades") or [] if until is None or t["open_timestamp"] < until]
+    closed = [t for t in trades if until is None or t["close_timestamp"] <= until]
+    fees = 0.0
+    for t in trades:
+        for o in t.get("orders") or []:
+            ts = o.get("order_filled_timestamp")
+            if not ts or (until is not None and ts > until): continue
+            fees += float(o["amount"]) * float(o["safe_price"]) * float(t.get("fee_open" if o["ft_is_entry"] else "fee_close") or 0.0)
+    return {"trades": len(trades), "shorts": sum(1 for t in trades if t.get("is_short")),
+            "winrate": (sum(1 for t in closed if (t.get("profit_abs") or 0) > 0) / len(closed)) if closed else 0.0,
+            "funding_fees": round(sum(t.get("funding_fees") or 0 for t in closed), 4), "fees": round(fees, 2),
+            "out_within_hour": sum(1 for t in closed if t["close_timestamp"] - t["open_timestamp"] < 3600000)}
+
 def run_league(reg, names, runnable, today):
     """One table per season: every bot, run on the leverage board from the season's start for its days (30)."""
     out = {}
@@ -1281,6 +1302,8 @@ def run_league(reg, names, runnable, today):
             r.update(status="retired" if oc.get("retired") else "ok", **oc,
                      **{k: bt.get(k) for k in ("trades", "leverage", "liquidations", "shorts", "funding_fees", "winrate",
                                                "market_change", "start", "end", "orders_note") if bt.get(k) is not None})
+            try: r.update(league_counts(raw, oc.get("retired_at")))
+            except Exception as e: log("league counts not worked out:", cls, repr(e)[:200])
             rows.append(r)
         # A bot Freqtrade's lookahead check flags is shown with its numbers but not ranked (2026-12-02): it reads candles
         # that had not closed yet, so its value is not comparable with the others'.
