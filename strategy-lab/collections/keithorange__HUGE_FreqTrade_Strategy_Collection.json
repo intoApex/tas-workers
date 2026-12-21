@@ -1,0 +1,13 @@
+{
+ "repo": "keithorange/HUGE_FreqTrade_Strategy_Collection",
+ "commit": "0bd980ffe4f09063256a1df3d9c1250b2acda1a7",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 1,
+ "added": "2026-12-21",
+ "why": "Mostly copies of the others; the few distinct files only",
+ "found_by": "GitHub search for Freqtrade strategy collections (topic and description), Dec 21, 2026"
+}

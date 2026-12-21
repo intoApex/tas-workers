@@ -50,6 +50,62 @@ PINNED = [
     ("phuchust/freqtrade_strategy", "4a0176ed284379a060262d5943394f2ca056d3d7", ("",), ()),
 ]
 PINNED_SKIP = ("test", "hyperopt", "futures", "lookahead", "/old/", "deprecated")
+# More collections (2026-12-21, owner: "we need to cast a wider net... our discovery needs to be great"). One JSON file per
+# repo in strategy-lab/collections/ (README there): repo, commit, folders, extra, board ("spot", "futures" or "both"), added,
+# why. The daily scout adds them like scouted files. A file whose code sets can_short = True goes to the leverage board, any
+# other to spot ("both" routes each file; "spot" or "futures" takes only its own). Admitted files wait in a queue and at most
+# COLLECTION_PER_DAY start each run, oldest first, through the -15% gate like any new bot. A file whose code is the same as
+# one already here (comments, spacing and class names aside) is not admitted: community repos copy each other a lot.
+COLLECTIONS = os.environ.get("LAB_COLLECTIONS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "collections"))
+COLLECTION_PER_DAY = int(os.environ.get("LAB_COLLECTION_PER_DAY", "25"))
+_SHORTS = re.compile(rb"^\s*can_short\s*(?::\s*bool\s*)?=\s*True", re.M)
+
+_PRIORITY = {}
+
+def load_collections():
+    """[(repo, commit, folders, extra, board)] from strategy-lab/collections/*.json; a malformed file is skipped and logged."""
+    out = []
+    for f in sorted(glob.glob(os.path.join(COLLECTIONS, "*.json"))):
+        try:
+            c = json.load(open(f))
+            if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", c["repo"]) or not re.fullmatch(r"[0-9a-f]{40}", c["commit"]): raise ValueError("repo or commit")
+            board = c.get("board", "both")
+            if board not in ("spot", "futures", "both"): raise ValueError("board")
+            out.append((c["repo"], c["commit"], tuple(c.get("folders") or ("",)), tuple(c.get("extra") or ()), board))
+            _PRIORITY[c["repo"] + "@" + c["commit"]] = int(c.get("priority") or 0)
+        except Exception as e:
+            log("collection file skipped:", os.path.basename(f), repr(e)[:120])
+    return out
+
+def code_key(raw, classes):
+    """The code with comments, spacing and its class names taken out: two files with the same key are the same strategy."""
+    t = re.sub(rb"#[^\n]*", b"", raw)
+    for c in sorted(classes, key=len, reverse=True): t = re.sub(rb"\b" + re.escape(c.encode()) + rb"\b", b"X", t)
+    return hashlib.sha256(re.sub(rb"\s+", b"", t)).hexdigest()
+
+def code_keys(reg):
+    """The key of every strategy file here or queued, built once and then kept up to date."""
+    ck = reg.setdefault("code_keys", {})
+    if not ck:
+        for f in glob.glob(os.path.join(UD, "strategies", "*.py")) + glob.glob(os.path.join(UD, "queue", "*.py")):
+            raw = open(f, "rb").read()
+            cl = re.findall(r"^class\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", raw.decode("utf-8", "replace"), re.M)
+            ck.setdefault(code_key(raw, cl), os.path.basename(f))
+    return ck
+
+def start_queued(reg, today):
+    """Move at most COLLECTION_PER_DAY queued collection files into the lab, oldest first. Returns how many."""
+    q = reg.setdefault("queue", {})
+    n = 0
+    for name in sorted(q, key=lambda k: (q[k].get("queued", ""), -int(q[k].get("priority") or 0), k)):
+        if n >= COLLECTION_PER_DAY: break
+        src, dest = os.path.join(UD, "queue", name), os.path.join(UD, "strategies", name)
+        if not os.path.exists(src): q.pop(name, None); continue
+        if not os.path.exists(dest): os.replace(src, dest); reg["files"][name] = q[name]["label"]; n += 1
+        else: os.remove(src)
+        q.pop(name, None)
+    if n: log("collections: started", n, "queued files;", len(q), "still waiting")
+    return n
 ALLOW_IMPORTS = {"freqtrade", "pandas", "numpy", "talib", "technical", "pandas_ta", "ta", "scipy", "numba", "datetime", "typing", "functools", "logging",
                  "math", "abc", "warnings", "decimal", "copy", "enum", "collections", "operator", "itertools", "re", "statistics", "dataclasses",
                  "__future__", "time", "random", "json", "hashlib", "cachetools", "dateutil", "arrow", "pytz"}
@@ -264,7 +320,7 @@ def install_described(reg_files):
 # At most SCOUT_PER_DAY new files start on a day, oldest card first, so a busy day can't swamp the daily run; the rest wait
 # for the next days. What started, what waits and what the code read refused is published in PUB/scout/status.json.
 SCOUTED = os.environ.get("LAB_SCOUTED", os.path.join(HERE, "scouted-futures" if FUT else "scouted"))
-SCOUT_PER_DAY = int(os.environ.get("LAB_SCOUT_PER_DAY", "5"))
+SCOUT_PER_DAY = int(os.environ.get("LAB_SCOUT_PER_DAY", "15"))  # 5 until 2026-12-21: the -15% gate parks the weak ones cheaply
 SCOUT_CARD_PUBLIC = ("id", "title", "found", "source", "rules", "assumptions", "why", "timeframe", "board")
 
 def scout_card(fname):
@@ -482,10 +538,14 @@ def admit(src, extra=()):
     return (None, found) if found else ("no strategy class", [])
 
 def fetch_pinned(reg):
-    """Admit each pinned community collection once. A file gets in only if it passes admit() and none of its classes is here already."""
+    """Admit each pinned community collection once. A file gets in only if it passes admit(), none of its classes is here
+    already and its code isn't a copy of one here. Collections from strategy-lab/collections/ wait in the queue (2026-12-21)."""
     done = reg.setdefault("pinned_done", []); rejected = reg.setdefault("rejected", {})
-    have = set(class_files())
-    for repo, sha, folders, extra in ([] if FUT else PINNED):  # the leverage board has no community collections yet
+    have = set(class_files()) | set(reg.get("queued_classes") or [])
+    ck = code_keys(reg)
+    srcs = [(r, c, f, x, "pinned") for r, c, f, x in ([] if FUT else PINNED)]
+    srcs += [(r, c, f, x, b) for r, c, f, x, b in load_collections() if b in ("both", "futures" if FUT else "spot")]
+    for repo, sha, folders, extra, board in srcs:
         key = repo + "@" + sha
         # Done means its files were actually read: a source marked done with nothing admitted and nothing refused is fetched again.
         if key in done and any(v.startswith(key + ":") for v in list(reg["files"].values()) + list(rejected)): continue
@@ -499,17 +559,29 @@ def fetch_pinned(reg):
         for n in sorted(names):
             if not n.startswith(prefix) or not n.endswith(".py"): continue
             rel = n[len(prefix):]
-            if not any(rel.startswith(f) for f in folders) or any(w in rel.lower() for w in PINNED_SKIP): continue
+            skip = PINNED_SKIP if board == "pinned" else tuple(w for w in PINNED_SKIP if w != "futures")
+            if not any(rel.startswith(f) for f in folders) or any(w in rel.lower() for w in skip): continue
             seen += 1; raw = z.read(n)
             if b"IStrategy" not in raw: continue
+            if board != "pinned" and bool(_SHORTS.search(raw)) != FUT: continue  # each file to the board it can run on
             label = key + ":" + rel
             why, classes = admit(raw.decode("utf-8", "replace"), extra)
             if not why and have & set(classes): why = "a strategy with the same name is already in the lab (" + sorted(have & set(classes))[0] + ")"
+            k = code_key(raw, classes) if not why else None
+            if k and k in ck: why = "the same code as " + ck[k] + ", already here"
             if why: rejected[label] = why; continue
             name = re.sub(r"[^A-Za-z0-9_]", "_", repo) + "__" + re.sub(r"[^A-Za-z0-9_.]", "_", os.path.basename(rel))
-            dest = os.path.join(UD, "strategies", name)
-            if os.path.exists(dest): continue
-            open(dest, "wb").write(raw); reg["files"][name] = label; have |= set(classes); added += 1
+            if board == "pinned":
+                dest = os.path.join(UD, "strategies", name)
+                if os.path.exists(dest): continue
+                open(dest, "wb").write(raw); reg["files"][name] = label
+            else:  # a collection from strategy-lab/collections/: queued, started COLLECTION_PER_DAY a run
+                if os.path.exists(os.path.join(UD, "strategies", name)) or name in reg.setdefault("queue", {}): continue
+                os.makedirs(os.path.join(UD, "queue"), exist_ok=True)
+                open(os.path.join(UD, "queue", name), "wb").write(raw)
+                reg["queue"][name] = {"label": label, "queued": str(dt.date.today()), "priority": _PRIORITY.get(key, 0)}
+                reg.setdefault("queued_classes", []).extend(classes)
+            have |= set(classes); ck[k] = name; added += 1
         if not seen:
             log("pinned source had no files in the listed folders, will retry next run:", key); continue
         if key not in done: done.append(key)
@@ -1535,6 +1607,7 @@ def run_once():
     fetch_sources(reg["files"])
     if FUT: fetch_fut_extra(reg["files"])
     fetch_pinned(reg)
+    start_queued(reg, today)
     hashes = record_hashes(reg)
     names, list_err = list_strategies()
     if not names: raise RuntimeError("no strategies loaded: " + (list_err or "")[-400:])
