@@ -1,0 +1,13 @@
+{
+ "repo": "djienne/YOUTUBE_STRATEGIES_FREQTRADE",
+ "commit": "31ba6ef01a27d119a00b3544125d0cc73d711a13",
+ "folders": [
+  "Strategies/"
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 9,
+ "added": "2026-12-21",
+ "why": "Strategies from YouTube trading videos, written for Freqtrade (updated Nov 2026); about 19 admissible",
+ "found_by": "GitHub search for Freqtrade strategy collections (topic and description), Dec 21, 2026"
+}

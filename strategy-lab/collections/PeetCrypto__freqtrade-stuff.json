@@ -1,0 +1,13 @@
+{
+ "repo": "PeetCrypto/freqtrade-stuff",
+ "commit": "f6c38def0b2fe01d8d42e47740cdeab53511527b",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 3,
+ "added": "2026-12-21",
+ "why": "Large community collection (2022), 339 stars; about 270 distinct",
+ "found_by": "GitHub search for Freqtrade strategy collections (topic and description), Dec 21, 2026"
+}

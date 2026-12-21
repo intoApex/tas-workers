@@ -1,0 +1,13 @@
+{
+ "repo": "davidzr/freqtrade-strategies",
+ "commit": "9623c1f3d8c7f60c8b411010fa26377e6ca99ab9",
+ "folders": [
+  "strategies/"
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 3,
+ "added": "2026-12-21",
+ "why": "Large community collection (2023), 567 stars; about 190 distinct",
+ "found_by": "GitHub search for Freqtrade strategy collections (topic and description), Dec 21, 2026"
+}

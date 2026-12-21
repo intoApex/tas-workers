@@ -1,0 +1,13 @@
+{
+ "repo": "TheoBrigitte/freqtrade",
+ "commit": "c9def379b1036064d592c3a0518a07811f5a9a76",
+ "folders": [
+  "strategies/"
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 7,
+ "added": "2026-12-21",
+ "why": "Large collection with dry-run notes (Sep 2026), 139 stars; about 220 spot and 28 shorting strategies",
+ "found_by": "GitHub search for Freqtrade strategy collections (topic and description), Dec 21, 2026"
+}
