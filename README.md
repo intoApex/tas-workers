@@ -115,7 +115,9 @@ needs more history than Hyperliquid serves, can't run there and is listed under 
 
 Each day the Lab compares that copy with its replay of the same days (`live_copy_hl`, pairs lined up by coin) and works out
 `copy_ready` for every bot at a stage: `ok` only with a Candidate stage, both checks clean, a record still running, and
-14 days of the Hyperliquid copy within 2 points of the replay with at least 80% of its trades made; otherwise `needs` says
+14 days of the Hyperliquid copy within 2 points of the replay with at least 80% of its trades made, and, since 2026-12-22, a
+record that isn't one lucky day: trades opened on 10 separate days, no single day above 40% of its profit, a trade in the last
+14 days, and 30 more days after it became a Candidate over which it is up again after stressed costs; otherwise `needs` says
 what is missing. The summary counts the copies and the bots ready (`minute_by_minute.live_copies_hyperliquid`,
 `copy_ready`). Tests: `python3 tests/test_runner_hub.py`, `python3 tests/test_lab_copy_ready.py`.
 
