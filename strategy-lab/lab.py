@@ -892,6 +892,15 @@ def freeze_reason(r):
 PARK_BAR = float(os.environ.get("LAB_PARK_BAR", "-0.15"))
 PARK_AFTER_DAYS = int(os.environ.get("LAB_PARK_AFTER_DAYS", "30"))
 PARK_RETEST_DAYS = int(os.environ.get("LAB_PARK_RETEST_DAYS", "30"))
+# Too quiet to test (2026-12-22): of the 100 bots above the bar on Dec 21, 37 had made fewer than 10 trades in 45 days and 17 none
+# at all, so the bar alone mostly rewards sitting still while the coins fell 39%. At that pace a record needs months to say
+# anything. So a new bot also needs PARK_MIN_TRADES trades in its 45-day backtest (PARK_MIN_TRADES_SLOW on 4h candles; daily bots
+# are exempt, because a daily trend filter is meant to sit in cash through a falling market), and a running bot that has made no
+# trade at all after PARK_QUIET_DAYS days is parked, the same 60 days after which the site takes it off the board. Both get the
+# same retest as the rest.
+PARK_MIN_TRADES = int(os.environ.get("LAB_PARK_MIN_TRADES", "10"))
+PARK_MIN_TRADES_SLOW = int(os.environ.get("LAB_PARK_MIN_TRADES_SLOW", "5"))
+PARK_QUIET_DAYS = int(os.environ.get("LAB_PARK_QUIET_DAYS", "60"))
 
 YARDSTICK = re.compile(r"^TAS(Hold|Lev)")  # holding the coins, and the leverage ladder (one rule at 1x to 10x): the yardsticks
 
@@ -907,18 +916,35 @@ def park_exempt(meta, name=""):
         return os.path.basename(src) in paid
     return False
 
+def too_quiet(bt):
+    """Why a 45-day backtest has too few trades to start a forward record, or None."""
+    n = bt.get("trades"); want = {"1d": 0, "4h": PARK_MIN_TRADES_SLOW}.get(bt.get("timeframe"), PARK_MIN_TRADES)
+    if n is None or int(n) >= want: return None
+    made = "no trade" if not n else f"only {n} trade{'s' if n != 1 else ''}"
+    return f"its 45-day backtest made {made}; a bot needs {want} to start a forward record"
+
 def park_new(bt, today):
-    """A new bot whose 45-day backtest is at or below the bar: parked before its forward record starts. None otherwise."""
+    """A new bot whose 45-day backtest is at or below the bar, or has too few trades to test: parked before its forward record
+    starts. None otherwise."""
     pt = bt.get("profit_total")
-    if bt.get("status") != "ok" or pt is None or float(pt) > PARK_BAR: return None
+    if bt.get("status") != "ok" or pt is None: return None
+    if float(pt) > PARK_BAR:
+        why = too_quiet(bt)
+        return why and {"on": str(today), "kind": "backtest", "quiet": True, "backtest": round(float(pt), 4), "why": why,
+                        "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
     return {"on": str(today), "kind": "backtest", "backtest": round(float(pt), 4),
             "why": f"its 45-day backtest made {float(pt) * 100:+.1f}%, at or below the {PARK_BAR * 100:+.0f}% bar for starting a forward record",
             "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
 
 def park_running(live, days, today):
-    """A running bot whose own forward record is at or below the bar after PARK_AFTER_DAYS days. None otherwise."""
+    """A running bot whose own forward record is at or below the bar after PARK_AFTER_DAYS days, or has no trade at all after
+    PARK_QUIET_DAYS. None otherwise."""
     pt = (live or {}).get("profit_total")
-    if (live or {}).get("status") != "ok" or pt is None or days < PARK_AFTER_DAYS or float(pt) > PARK_BAR: return None
+    if (live or {}).get("status") != "ok" or pt is None or days < PARK_AFTER_DAYS: return None
+    if live.get("trades") == 0 and days >= PARK_QUIET_DAYS:
+        return {"on": str(today), "kind": "record", "quiet": True, "record": round(float(pt), 4), "record_days": days,
+                "why": f"it made no trade in {days} days", "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
+    if float(pt) > PARK_BAR: return None
     return {"on": str(today), "kind": "record", "record": round(float(pt), 4), "record_days": days,
             "why": f"its forward record was {float(pt) * 100:+.1f}% after {days} days, at or below the {PARK_BAR * 100:+.0f}% bar",
             "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
@@ -1737,7 +1763,7 @@ def run_once():
                 running(n, False); slots.put(bdir)
             if bt.get("status") == "ok": meta["labelled_on"] = str(today); bt["as_of"] = str(today)
             pt = bt.get("profit_total")
-            if bt.get("status") == "ok" and pt is not None and float(pt) > PARK_BAR:  # above the bar: a new forward record from today
+            if bt.get("status") == "ok" and pt is not None and float(pt) > PARK_BAR and not too_quiet(bt):  # above the bar: a new forward record from today
                 if pk.get("kind") == "record" and p.get("live"):
                     lv = p["live"]
                     meta.setdefault("earlier_records", []).append({"from": meta["added"], "to": pk["on"], "profit_total": lv.get("profit_total"),
@@ -1959,7 +1985,8 @@ def run_once():
                "tried": sum(bool(r.get("live")) for r in results),
                "parked": {"bar": PARK_BAR, "before_a_record": sum((r.get("parked") or {}).get("kind") == "backtest" for r in results),
                           "record_below_bar": sum((r.get("parked") or {}).get("kind") == "record" for r in results),
-                          "started_again": sum(bool(r.get("unparked")) for r in results)},
+                          "started_again": sum(bool(r.get("unparked")) for r in results),
+                          "too_quiet": sum(bool((r.get("parked") or {}).get("quiet")) for r in results), "min_trades": PARK_MIN_TRADES, "min_trades_slow": PARK_MIN_TRADES_SLOW},
                "candidates": sum(r.get("stage") == "candidate" for r in results),
                "proven_paper": sum(r.get("stage") == "proven_paper" for r in results),
                "cost_model_coins": len(costs), "luck": luck,
