@@ -1809,6 +1809,8 @@ def run_once():
                         log("no fixed past saved for", n, repr(e)[:200])
                 if raw is not None:
                     live.update(exposure(raw) or {})
+                    try: live["shape"] = realism.record_shape(raw.get("trades") or [], raw["backtest_end_ts"])  # 2026-12-22
+                    except Exception as e: log("record shape not worked out for", n, repr(e)[:160])
                     if n not in hidden: save_trades(n, raw, "live since " + meta["added"])
                     kept = {}
                     r["realism"] = realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today, kept)
@@ -1885,7 +1887,11 @@ def run_once():
     if not FUT:  # whether users may copy each bot at a stage (2026-12-20): realism.copy_ready
         for r in results:
             try:
-                cr = realism.copy_ready(r)
+                meta = (reg.get("strategies") or {}).get(r.get("strategy")) or {}
+                cs = realism.candidate_since(meta.get("candidate_since"), r, today)  # kept in the registry; cleared if it loses the stage
+                if cs: meta["candidate_since"] = r["candidate_since"] = cs
+                else: meta.pop("candidate_since", None)
+                cr = realism.copy_ready(r, today)
                 if cr: r["copy_ready"] = cr
             except Exception as e:
                 log("copy check not worked out for", r.get("strategy"), repr(e)[:160])

@@ -412,9 +412,41 @@ def compare_live(replay, events, start_ms, mark, wallet=1000.0):
 # A bot may be offered for copying (Pro) only when the Lab's record and a live paper copy on the venue users copy on
 # (Hyperliquid first) have agreed for a while: a replay can be right and still not be what a user would get there.
 COPY_DAYS, COPY_GAP, COPY_MATCH = 14, 2.0, 0.8
+# Four more rules (2026-12-22, owner: Pro needs more work before anyone pays to copy). On Dec 21 the only Candidate, ClucMay72018,
+# had made 88% of its profit on one day (Dec 5) and had not traded since Dec 10; most other bots that were up had the same shape.
+# Thirty trades in one crash are closer to one bet than to thirty. And beating 95% of random twins lets about 1 in 20 bots with
+# no edge through, so a Candidate has to do it again, on days nobody had seen when it became one:
+COPY_TRADE_DAYS = 10     # it opened trades on at least this many separate days
+COPY_BEST_DAY = 0.40     # no single day made more than this share of its profit
+COPY_ACTIVE_DAYS = 14    # it opened a trade in the last this many days
+COPY_CONFIRM_DAYS = 30   # days since it became a Candidate, over which it is up again after stressed costs
 
 
-def copy_ready(r):
+def record_shape(trades, end_ms):
+    """What a record is made of: on how many days it opened trades, how much of its profit came from its best day (by the day a
+    trade closed, UTC), and when it last opened one. best_day_share is None when the record is not up. Trades still open at the
+    end count at their value then."""
+    day = lambda ms: dt.datetime.fromtimestamp(int(ms) / 1000, dt.timezone.utc).date()
+    if not trades: return {"trade_days": 0, "best_day": None, "best_day_share": None, "last_trade": None, "trades_14d": 0}
+    by = {}
+    for t in trades: by[day(t["close_timestamp"])] = by.get(day(t["close_timestamp"]), 0.0) + float(t.get("profit_abs") or 0.0)
+    total = sum(by.values()); best = max(by, key=by.get)
+    opens = [int(t["open_timestamp"]) for t in trades]
+    return {"trade_days": len({day(x) for x in opens}), "best_day": str(best),
+            "best_day_share": round(by[best] / total, 4) if total > 0 else None, "last_trade": str(day(max(opens))),
+            "trades_14d": sum(x >= int(end_ms) - COPY_ACTIVE_DAYS * 86_400_000 for x in opens)}
+
+
+def candidate_since(prev, r, today):
+    """{"on", "stressed"} from the day a bot reached a stage and what it was worth then after stressed costs; the same entry
+    while it keeps a stage, None once it loses it (so the 30 days start again if it comes back)."""
+    if r.get("stage") not in ("candidate", "proven_paper"): return None
+    if prev: return prev
+    st = ((r.get("realism") or {}).get("after_costs") or {}).get("profit_total_stressed")
+    return {"on": str(today), "stressed": st}
+
+
+def copy_ready(r, today=None):
     """{"ok", "needs"} for a spot bot at a stage or with a Hyperliquid copy, else None. needs: what is missing, in plain words."""
     if r.get("status") != "ok":
         return None
@@ -433,6 +465,24 @@ def copy_ready(r):
         needs.append("a record that is still running (this one is frozen)")
     if not r.get("detail") and (r.get("live") or {}).get("timeframe") != "1m":
         needs.append("a minute-by-minute replay (this record is replayed candle by candle)")
+    sh = (r.get("live") or {}).get("shape") or {}
+    td, bd = int(sh.get("trade_days") or 0), sh.get("best_day_share")
+    if td < COPY_TRADE_DAYS:
+        needs.append(f"trades opened on {COPY_TRADE_DAYS} separate days ({td} so far)")
+    if bd is None:
+        needs.append("a record that is up, spread over more than one day")
+    elif bd > COPY_BEST_DAY:
+        needs.append(f"no single day above {COPY_BEST_DAY:.0%} of its profit (its best day, {sh.get('best_day')}, made {bd:.0%})")
+    if not sh.get("trades_14d"):
+        needs.append(f"a trade in the last {COPY_ACTIVE_DAYS} days (its last was {sh.get('last_trade') or 'never'})")
+    cs = r.get("candidate_since") or {}
+    if staged:
+        nd = (today or dt.datetime.now(dt.timezone.utc).date()) - dt.date.fromisoformat(cs["on"]) if cs.get("on") else dt.timedelta(0)
+        now = ((r.get("realism") or {}).get("after_costs") or {}).get("profit_total_stressed")
+        if nd.days < COPY_CONFIRM_DAYS:
+            needs.append(f"{COPY_CONFIRM_DAYS} more days after becoming a Candidate ({nd.days} so far)")
+        elif now is None or cs.get("stressed") is None or (1 + now) <= (1 + cs["stressed"]):
+            needs.append(f"to be up again after stressed costs since it became a Candidate on {cs['on']}")
     if not lc or lc.get("days") is None:
         needs.append("a live paper copy on Hyperliquid")
     else:
