@@ -1128,6 +1128,30 @@ def run_league(reg, names, runnable, today):
 
 LOOKAHEAD_BETWEEN = os.environ.get("LAB_LOOKAHEAD_BETWEEN", "1") == "1"
 
+# 2026-12-21: the two labs share the server's cores. On Dec 21 the leverage board's checks between its runs (the third round's
+# longer windows) ran through the spot run, and every spot bot took about 29% longer (the run went from 2.2 to 3.0 hours).
+# No check between runs starts in this window of UTC hours, in either lab: it covers both daily runs (spot 02:00, leverage
+# board 04:00) and the time they take. "" turns it off. The quick checks of newly submitted strategies are not held.
+def _quiet(v):
+    try:
+        a, b = (int(x) for x in v.split("-")); return (a, b) if 0 <= a < b <= 24 else None
+    except Exception: return None
+CHECK_QUIET = _quiet(os.environ.get("LAB_CHECK_QUIET", "2-6"))
+
+def check_deadline(now=None):
+    """The time by which a check between runs must be done: this lab's next run, or the next quiet window if it comes
+    first. Inside the window it is now, so no check starts."""
+    now = now or dt.datetime.utcnow()
+    d = next_run_epoch(now)
+    if CHECK_QUIET:
+        a, b = CHECK_QUIET
+        epoch = lambda t: (t - dt.datetime(1970, 1, 1)).total_seconds()
+        if a <= now.hour < b: return epoch(now)
+        q = now.replace(hour=a, minute=0, second=0, microsecond=0)
+        if now >= q: q += dt.timedelta(days=1)
+        d = min(d, epoch(q))
+    return d
+
 def next_run_epoch(now=None):
     """When the next daily run starts (RUN_HOUR, UTC), in seconds."""
     now = now or dt.datetime.utcnow()
@@ -1195,7 +1219,7 @@ def lookahead_backlog(deadline):
     verdict, up to CHECK_WORKERS at a time (2026-12-06; one at a time before, which on Dec 6 had decided 3 warm-up checks
     in 3 days). The lab is idle about 22 hours a day. Returns True if it ran checks (call again at once), False if there
     is nothing to check or no time before the next run."""
-    if time.time() + BT_TIMEOUT + 300 > deadline: return False
+    if time.time() + 2 * BT_TIMEOUT + 300 > deadline: return False  # a retried check may take 2x BT_TIMEOUT (round 3)
     reg = load_reg(); strategies = reg.get("strategies", {})
     if new_check_round(reg): save_json(REG, reg)
     try: prev = {r["strategy"]: r for r in json.load(open(os.path.join(PUB, "results.json"))).get("results", [])}
@@ -1764,6 +1788,6 @@ if __name__ == "__main__":
             try: worked = intake_round(next_run_epoch())  # quick checks of new strategies first (2026-12-18)
             except Exception as e: log("intake round failed:", repr(e)[:300])
             if not worked and LOOKAHEAD_BETWEEN:
-                try: worked = lookahead_backlog(next_run_epoch())
+                try: worked = lookahead_backlog(check_deadline())
                 except Exception as e: log("lookahead between runs failed:", repr(e)[:300])
         if not worked: time.sleep(300)
