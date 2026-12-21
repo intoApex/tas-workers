@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""The gate before the forward test (2026-12-21): park_new, park_running and park_exempt. The whole path (parked before a
+record, retested and started again, a running record parked and later started again with its earlier record kept) was run
+through run_once() with the offline harness (strategy-lab/harness, LAB_PARK_BAR=0.99 / -0.99) when this was written."""
+import datetime as dt, json, os, sys, tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "strategy-lab"))
+fails = []
+def check(name, cond, extra=""):
+    print(("ok   " if cond else "FAIL ") + name + ("" if cond else " " + str(extra)))
+    if not cond: fails.append(name)
+import lab
+d = dt.date(2026, 12, 22)
+check("the bar is -15% by default, 30 days for a running record, a retest every 30 days", lab.PARK_BAR == -0.15 and lab.PARK_AFTER_DAYS == 30 and lab.PARK_RETEST_DAYS == 30)
+p = lab.park_new({"status": "ok", "profit_total": -0.22}, d)
+check("a new bot at -22% is parked, with the reason and its retest day", p and p["kind"] == "backtest" and "-22.0%" in p["why"] and p["retest_on"] == "2027-01-21", p)
+check("exactly -15% is parked (the bar is 'more than -15%')", lab.park_new({"status": "ok", "profit_total": -0.15}, d) is not None)
+check("-14.9% starts", lab.park_new({"status": "ok", "profit_total": -0.149}, d) is None)
+check("a backtest that didn't run parks nothing", lab.park_new({"status": "error"}, d) is None and lab.park_new({"status": "ok"}, d) is None)
+check("a running record at -16% after 29 days keeps running", lab.park_running({"status": "ok", "profit_total": -0.16}, 29, d) is None)
+q = lab.park_running({"status": "ok", "profit_total": -0.16}, 30, d)
+check("... and is parked at 30 days", q and q["kind"] == "record" and q["record_days"] == 30 and "-16.0%" in q["why"], q)
+check("a record above the bar keeps running", lab.park_running({"status": "ok", "profit_total": -0.10}, 60, d) is None)
+check("paid runs are never parked: closed and sealed files", lab.park_exempt({"source": "closed:x.py"}) and lab.park_exempt({"source": "sealed:y.py"}))
+with tempfile.TemporaryDirectory() as t:
+    lab.DESCRIBED = t
+    json.dump({"TASPaid.py": {"paid": "0xabc", "on": "2026-12-22"}}, open(os.path.join(t, "paid.json"), "w"))
+    pre = "tas-workers:strategy-lab/" + os.path.basename(t) + "/"
+    check("a described file listed in paid.json is a paid run", lab.park_exempt({"source": pre + "TASPaid.py"}))
+    check("a free described run is gated", not lab.park_exempt({"source": pre + "TASFree.py"}))
+check("open and scouted bots are gated", not lab.park_exempt({"source": "freqtrade/freqtrade-strategies@abc:x.py"}) and not lab.park_exempt({"source": "tas-workers:strategy-lab/scouted/TASX.py"}))
+check("the yardsticks keep running: holding BTC or five coins, and the leverage ladder", lab.park_exempt({}, "TASHoldBTC") and lab.park_exempt({}, "TASHoldTop5")
+      and lab.park_exempt({}, "TASLevHoldBTC10x") and lab.park_exempt({}, "TASLevRsiDip1h3x") and not lab.park_exempt({}, "TASBtcRegime1d"))
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "strategy-lab", "lab.py")).read()
+check("every gate in run_once passes the bot's name", "park_exempt(meta)" not in src and src.count("park_exempt(meta, n)") >= 3)
+print("FAILURES:", len(fails), fails)
+sys.exit(1 if fails else 0)

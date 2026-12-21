@@ -80,7 +80,8 @@ with tempfile.TemporaryDirectory() as t:
 
 src = open(os.path.join(LABDIR, "lab.py")).read()
 run = src[src.index("def run_once():"):src.index("def code_sig(")]
-check("a frozen bot takes no worker and keeps its last record", run.index("if fz and p.get(\"status\") == \"ok\"") < run.index("bdir = slots.get()"))
+_fz = run.index("if fz and p.get(\"status\") == \"ok\"")
+check("a frozen bot takes no worker and keeps its last record", _fz < run.index("bdir = slots.get()", _fz) and run.index("return out", _fz) < run.index("bdir = slots.get()", _fz))
 check("the forward record starts from the fixed past when it can", "seg = run_bt(dt.date.fromisoformat(ck[\"day\"]), keep=True, wallet=ck[\"balance\"])" in run)
 check("a new cut is saved only for bots that passed the warm-up check", 'meta.get("recursive_ok") is True and live.get("status") == "ok"' in run)
 
