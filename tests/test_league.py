@@ -55,6 +55,21 @@ PRICE["XRP/USDT:USDT"] = [1.0, 1.1, 1.2, 1.0, 0.9, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8,
 o = lab.league_outcome(result([trade("XRP/USDT:USDT", 0, 10, 1.0, 0.8, 1000, 200.0, short=True)], 11), 0.30)
 check("a winning short is valued the right way round", o["value"] == 1200.0 and "retired" not in o and o["worst_drop"] < 0.3, o)
 
+# 4b. a retired bot's trades stop counting at the hour it went out, and fees are counted order by order (2026-12-22)
+def paid(t, fee=0.001): t.update(fee_open=fee, fee_close=fee, funding_fees=-0.5); return t
+early = paid(trade("BTC/USDT:USDT", 0, 2, 100, 110, 5, 48.95)); quick = paid(trade("BTC/USDT:USDT", 3, 3, 100, 99.9, 5, -1.5, short=True))
+still = paid(trade("SOL/USDT:USDT", 3, 10, 100, 50, 5, -250.0)); late = paid(trade("BTC/USDT:USDT", 8, 9, 100, 120, 5, 98.9))
+raw = result([early, quick, still, late], 11)
+c = lab.league_counts(raw)
+check("a bot still running counts every trade", c["trades"] == 4 and c["shorts"] == 1 and c["winrate"] == 0.5 and c["funding_fees"] == -2.0, c)
+check("fees are both sides of every order", c["fees"] == round((500 + 550 + 500 + 499.5 + 500 + 250 + 500 + 600) * 0.001, 2), c)
+check("a trade thrown out within its hour is counted", c["out_within_hour"] == 1, c)
+out_at = lab.dt.datetime.utcfromtimestamp((T0 + 5 * H) / 1000).strftime("%Y-%m-%d %H:%M")
+c = lab.league_counts(raw, out_at)
+check("a retired bot: only the trades opened before it went out", c["trades"] == 3, c)
+check("its win rate and funding are the trades closed by then", c["winrate"] == 0.5 and c["funding_fees"] == -1.0, c)
+check("and its fees what it had paid by then", c["fees"] == round((500 + 550 + 500 + 499.5 + 500) * 0.001, 2), c)
+
 # 5. the wrapper: loads the model's file as it is, keeps every method, cuts leverage to 3x and leaves lower leverage alone
 tmp = tempfile.mkdtemp()
 fs = types.ModuleType("freqtrade"); st = types.ModuleType("freqtrade.strategy")
