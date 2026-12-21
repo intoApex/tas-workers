@@ -66,16 +66,20 @@ Test, no network: `python3 tests/test_lab_intake.py`.
 
 ## Strategies the daily scout finds (since 2026-12-20)
 
-The owner's decision on Dec 20: test new strategies every day, found on X and elsewhere, straight into the Lab, up to 5 a day.
+The owner's decision on Dec 20: test new strategies every day, found on X and elsewhere, straight into the Lab (up to 15 a day since Dec 21).
 The "Strategy scout" session (once a day) looks for complete, testable strategies (X posts, repos, TradingView open-source
 scripts, papers, blogs, and what people send us), writes each one as a TAS bot, and commits it straight to `strategy-lab/scouted/`
 (spot) or `strategy-lab/scouted-futures/` (the leverage board), with a card in `cards/<Class>.json` that credits the source.
 
 - **The gate.** Only those two folders are pushed without a pull request, and only files that pass
   `python3 strategy-lab/scout_check.py --smoke <file>`: the Lab's own code read, the basics its rules need, a read for the
-  common ways a strategy sees later candles (negative shifts, centered windows, back-fill, whole-column statistics), the card,
-  and a real Freqtrade backtest on made-up candles to prove it runs. When the Lab starts a file it reads the code again.
-- **Up to 5 a day**, oldest card first (`LAB_SCOUT_PER_DAY`), so a busy day can't swamp the daily run. A file is never
+  common ways a strategy sees later candles (negative shifts, centered windows, back-fill, whole-column statistics), exits that
+  can never fire because their switch is off, the card, and a real Freqtrade backtest on made-up candles to prove it runs and
+  to show what ended its trades (no trade at all fails the file). The Lab runs the same reads again, all but the smoke run,
+  before it starts a file (2026-12-22), and lists what it refused in `status.json`.
+- **Withdrawn.** If code of ours turns out not to do what its page says, it is named in `strategy-lab/withdrawn.json` with the
+  reason and the corrected file that replaces it. That is for our mistakes only, never for a result, and never for community code.
+- **Up to 15 a day** (5 until 2026-12-21), oldest card first (`LAB_SCOUT_PER_DAY`), so a busy day can't swamp the daily run. A file is never
   replaced once started; a fix is a new file with a new name. Started, waiting and refused files:
   https://workers.tradingagentstack.com/strategy-lab/scout/status.json (and `strategy-lab-futures/`).
 - **Credit.** Each result carries `scout` (title, source, rules, assumptions, why) from its card.

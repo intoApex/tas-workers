@@ -30,7 +30,18 @@ with tempfile.TemporaryDirectory() as t:
 check("open and scouted bots are gated", not lab.park_exempt({"source": "freqtrade/freqtrade-strategies@abc:x.py"}) and not lab.park_exempt({"source": "tas-workers:strategy-lab/scouted/TASX.py"}))
 check("the yardsticks keep running: holding BTC or five coins, and the leverage ladder", lab.park_exempt({}, "TASHoldBTC") and lab.park_exempt({}, "TASHoldTop5")
       and lab.park_exempt({}, "TASLevHoldBTC10x") and lab.park_exempt({}, "TASLevRsiDip1h3x") and not lab.park_exempt({}, "TASBtcRegime1d"))
+# a parked bot that starts again: its earlier record stays a try in the luck adjustment (2026-12-22)
+with tempfile.TemporaryDirectory() as t:
+    lab.PUB = t; os.makedirs(os.path.join(t, "curves"))
+    days = [(dt.date(2026, 11, 20) + dt.timedelta(days=i)).isoformat() for i in range(31)]
+    json.dump({"daily": {"t": days, "equity": [1000 - 7 * i - (i % 3) for i in range(31)]}}, open(os.path.join(t, "curves", "Foo.json"), "w"))
+    lab.keep_earlier_curve("Foo", 1)
+    json.dump({"daily": {"t": days[:12], "equity": [1000 + i for i in range(12)]}}, open(os.path.join(t, "curves", "Foo.json"), "w"))  # its new record
+    st, _ = lab.frozen_stats(lab.earlier_curve("Foo", 1), d)
+    check("the earlier record's daily returns are still read after the restart", st and st["sr"] < 0 and st["days"] == 32, st)
+    lab.keep_earlier_curve("Missing", 1)  # logged, never raises
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "strategy-lab", "lab.py")).read()
 check("every gate in run_once passes the bot's name", "park_exempt(meta)" not in src and src.count("park_exempt(meta, n)") >= 3)
+check("run_once keeps the earlier curve on a restart and counts it", "keep_earlier_curve(n, len(meta[" in src and "dstats[earlier_curve(n, k)] = st" in src)
 print("FAILURES:", len(fails), fails)
 sys.exit(1 if fails else 0)
