@@ -1,0 +1,13 @@
+{
+ "repo": "byron92m-stack/quant-lab",
+ "commit": "d3f24bfeb937a00b7c825c384be1004eb7a56f9e",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "4 strategies the Lab didn't have (4 spot, 0 leverage), 0 stars, updated 2026-12-21",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "torinescudo/quanty",
+ "commit": "2e394f598a6b23f27ca187eb3a3a40b76d557bc8",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (3 spot, 0 leverage), 0 stars, updated 2026-08-24",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "3RAV0/algo_trading_bot",
+ "commit": "ad2d87637c6077167e9721d1f6bbe5babeacd2a0",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "4 strategies the Lab didn't have (4 spot, 0 leverage), 0 stars, updated 2026-03-25",
+ "found_by": "find_collections.py"
+}

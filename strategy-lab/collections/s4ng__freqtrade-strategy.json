@@ -1,0 +1,13 @@
+{
+ "repo": "s4ng/freqtrade-strategy",
+ "commit": "1a18535168785db4ca88bea643bf88e45c9eb7b7",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "4 strategies the Lab didn't have (4 spot, 0 leverage), 10 stars, updated 2026-10-23",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "0xkl/freqtrade-strategies-load",
+ "commit": "8c1ae59a721abf7cd693130980ba513b75e60d4b",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "9 strategies the Lab didn't have (2 spot, 7 leverage), 3 stars, updated 2026-01-20",
+ "found_by": "find_collections.py"
+}

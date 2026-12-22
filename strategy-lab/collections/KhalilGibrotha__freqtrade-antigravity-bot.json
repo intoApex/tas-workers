@@ -1,0 +1,13 @@
+{
+ "repo": "KhalilGibrotha/freqtrade-antigravity-bot",
+ "commit": "2409486bd2544ec3c89445f2dbe19ab11b0a89d2",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "5 strategies the Lab didn't have (4 spot, 1 leverage), 0 stars, updated 2026-03-04",
+ "found_by": "find_collections.py"
+}

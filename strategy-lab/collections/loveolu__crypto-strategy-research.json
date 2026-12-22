@@ -1,0 +1,13 @@
+{
+ "repo": "loveolu/crypto-strategy-research",
+ "commit": "e8a9466dc24b5fcdb50cd4d6f6f2442b0486f2fc",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "14 strategies the Lab didn't have (14 spot, 0 leverage), 0 stars, updated 2026-09-30",
+ "found_by": "find_collections.py"
+}

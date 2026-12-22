@@ -1,0 +1,13 @@
+{
+ "repo": "titouannwtt/freqtrade_basics",
+ "commit": "3a0eb0a0fd6c19085e670b3022ae3b97efca955f",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (3 spot, 0 leverage), 1 stars, updated 2023-06-11",
+ "found_by": "find_collections.py"
+}

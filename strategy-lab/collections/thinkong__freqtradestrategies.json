@@ -1,0 +1,13 @@
+{
+ "repo": "thinkong/freqtradestrategies",
+ "commit": "b24fedd886ed71042a90b9528d66244d47d6fb66",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (2 spot, 1 leverage), 41 stars, updated 2022-11-28",
+ "found_by": "find_collections.py"
+}

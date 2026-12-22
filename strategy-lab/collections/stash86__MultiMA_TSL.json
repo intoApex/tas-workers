@@ -1,0 +1,13 @@
+{
+ "repo": "stash86/MultiMA_TSL",
+ "commit": "07265bb3707e1a75526c84a2dc7f910861789b5f",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 8,
+ "added": "2026-12-23",
+ "why": "5 strategies the Lab didn't have (5 spot, 0 leverage), 182 stars, updated 2026-04-19",
+ "found_by": "find_collections.py"
+}

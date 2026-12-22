@@ -1,0 +1,13 @@
+{
+ "repo": "mikedigriz/freqtrade-strategy-mikedigriz",
+ "commit": "6e5f5b38436404a5166e0ea9cb239b2694c580f7",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "6 strategies the Lab didn't have (6 spot, 0 leverage), 40 stars, updated 2024-11-17",
+ "found_by": "find_collections.py"
+}

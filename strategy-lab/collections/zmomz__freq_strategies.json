@@ -1,0 +1,13 @@
+{
+ "repo": "zmomz/freq_strategies",
+ "commit": "aa90bf660cbf1ae763ba58945f066293f8116081",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "5 strategies the Lab didn't have (3 spot, 2 leverage), 7 stars, updated 2025-04-09",
+ "found_by": "find_collections.py"
+}

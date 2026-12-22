@@ -1,0 +1,13 @@
+{
+ "repo": "jtscwhitney/freqtrade-strategy-lab",
+ "commit": "ede704948fd9b9ee41517e882cc587cd905cdba4",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "11 strategies the Lab didn't have (2 spot, 9 leverage), 2 stars, updated 2026-06-07",
+ "found_by": "find_collections.py"
+}

@@ -220,7 +220,7 @@ check("curves of a sealed run are kept apart", "if n in hidden: sealed_curves[n]
 check("the code summary skips sealed files too", 'startswith(("closed:", "sealed:"))' in run)
 check("sealed runs keep their checks and labelled backtests", src.count("prev.update(private_sealed())") == 2)
 check("quick checks run between daily runs, before the lookahead backlog", "worked = intake_round(next_run_epoch())" in src
-      and src.index("worked = intake_round(next_run_epoch())") < src.index("worked = lookahead_backlog(check_deadline())"))
+      and src.index("worked = intake_round(next_run_epoch())") < src.index('turns = [("gate", gate_round)]'))
 import yaml
 svc = yaml.safe_load(open(os.path.join(REPO, "compose.yaml")))["services"]
 li = svc["lab-intake"]

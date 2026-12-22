@@ -1,0 +1,13 @@
+{
+ "repo": "henrylin99/freqtrade-tutorials",
+ "commit": "63628561451d289d65da4975e38f028815b082ea",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 7,
+ "added": "2026-12-23",
+ "why": "12 strategies the Lab didn't have (11 spot, 1 leverage), 137 stars, updated 2026-12-07",
+ "found_by": "find_collections.py"
+}

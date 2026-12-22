@@ -1,0 +1,13 @@
+{
+ "repo": "ASGDLO/stra",
+ "commit": "1fe19b8f18d545a7f4896d0e3bb46ac2cbe6b770",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "11 strategies the Lab didn't have (11 spot, 0 leverage), 1 stars, updated 2024-03-30",
+ "found_by": "find_collections.py"
+}

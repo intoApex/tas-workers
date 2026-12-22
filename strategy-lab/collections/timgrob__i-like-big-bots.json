@@ -1,0 +1,13 @@
+{
+ "repo": "timgrob/i-like-big-bots",
+ "commit": "2fb48e79f63c13f069f097f095bba0d89baa5654",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "4 strategies the Lab didn't have (0 spot, 4 leverage), 3 stars, updated 2025-12-08",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "dcfran3/freqtrade_strategies",
+ "commit": "d4cc8463a329c25c899ef9dc259b82b1862d8cff",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "16 strategies the Lab didn't have (16 spot, 0 leverage), 3 stars, updated 2021-09-02",
+ "found_by": "find_collections.py"
+}

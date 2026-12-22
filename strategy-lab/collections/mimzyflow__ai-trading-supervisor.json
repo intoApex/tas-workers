@@ -1,0 +1,13 @@
+{
+ "repo": "mimzyflow/ai-trading-supervisor",
+ "commit": "6f430cdafd1ed47e29432d37014d8ca0868ed731",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "13 strategies the Lab didn't have (13 spot, 0 leverage), 0 stars, updated 2026-11-07",
+ "found_by": "find_collections.py"
+}

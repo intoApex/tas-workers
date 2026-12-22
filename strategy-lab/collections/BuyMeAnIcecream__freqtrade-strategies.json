@@ -1,0 +1,13 @@
+{
+ "repo": "BuyMeAnIcecream/freqtrade-strategies",
+ "commit": "7fc6cce178a9b6a4b9175cf8c05b8e6d2ad79655",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "10 strategies the Lab didn't have (10 spot, 0 leverage), 10 stars, updated 2026-12-07",
+ "found_by": "find_collections.py"
+}

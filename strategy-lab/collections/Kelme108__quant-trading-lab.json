@@ -1,0 +1,13 @@
+{
+ "repo": "Kelme108/quant-trading-lab",
+ "commit": "f63933da0a156e30872e15965128116066bac204",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "129 strategies the Lab didn't have (129 spot, 0 leverage), 1 stars, updated 2026-12-10",
+ "found_by": "find_collections.py"
+}

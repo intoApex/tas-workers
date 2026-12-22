@@ -1,0 +1,13 @@
+{
+ "repo": "XQuant42/ft_pantheon",
+ "commit": "9cc88e804b9f553d3e9fe90539030b18cb8c0b2e",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "7 strategies the Lab didn't have (7 spot, 0 leverage), 9 stars, updated 2025-11-23",
+ "found_by": "find_collections.py"
+}

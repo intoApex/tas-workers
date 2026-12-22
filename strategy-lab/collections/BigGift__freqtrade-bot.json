@@ -1,0 +1,13 @@
+{
+ "repo": "BigGift/freqtrade-bot",
+ "commit": "1966af45322404870f4060e240da592e3a773341",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "6 strategies the Lab didn't have (2 spot, 4 leverage), 0 stars, updated 2026-12-03",
+ "found_by": "find_collections.py"
+}

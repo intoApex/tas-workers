@@ -1,0 +1,13 @@
+{
+ "repo": "tutecode/freq-strategies",
+ "commit": "d68211c0d1f6c8265af50f9b03d2a98310f24a55",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "30 strategies the Lab didn't have (30 spot, 0 leverage), 21 stars, updated 2021-08-07",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "adevrent/freqtrade_custom_strats",
+ "commit": "37058c4d7da343ba59e8d0b6b6d84a95024789b0",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "6 strategies the Lab didn't have (0 spot, 6 leverage), 14 stars, updated 2023-03-06",
+ "found_by": "find_collections.py"
+}

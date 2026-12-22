@@ -1,0 +1,13 @@
+{
+ "repo": "MelvynClark/Freqtrade-Strategy",
+ "commit": "b67cf5eaae87205b6851b232cc5c8bd4923fbcc1",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "10 strategies the Lab didn't have (5 spot, 5 leverage), 5 stars, updated 2022-11-23",
+ "found_by": "find_collections.py"
+}

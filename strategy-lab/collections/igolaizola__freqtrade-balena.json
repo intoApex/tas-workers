@@ -1,0 +1,13 @@
+{
+ "repo": "igolaizola/freqtrade-balena",
+ "commit": "7475ac27c81922d39d90e1234199b1cb174c1166",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "4 strategies the Lab didn't have (4 spot, 0 leverage), 16 stars, updated 2021-05-29",
+ "found_by": "find_collections.py"
+}

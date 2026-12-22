@@ -1,0 +1,13 @@
+{
+ "repo": "frank-quant/ai-trading-videos",
+ "commit": "87da5d96c72a16ef7ff95513c308de13a4fb3bab",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 9,
+ "added": "2026-12-23",
+ "why": "7 strategies the Lab didn't have (1 spot, 6 leverage), 661 stars, updated 2026-12-18",
+ "found_by": "find_collections.py"
+}
