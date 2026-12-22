@@ -1,0 +1,22 @@
+{
+ "id": "TASSwingTrailMomentum1d",
+ "title": "Daily momentum above the weekly 20 EMA with a swing-high trailing stop (ZenAndTheArtOfTrading)",
+ "found": "2026-12-22",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/Tce7SnL7-Bitcoin-Momentum-Strategy/",
+  "author": "ZenAndTheArtOfTrading",
+  "note": "Open-source Pine strategy for Bitcoin; the author says its edge is a much smaller drawdown than buy and hold."
+ },
+ "rules": "Buy when the close is above the weekly 20 EMA and not in caution (7-day swing high minus today's low over 1.5 ATR(5), or close under the daily 20 EMA). Trailing stop 1 ATR(5) under the 7-day swing high (0.2 ATR in caution), never lowered; a daily close under it sells at the next open. Long only.",
+ "assumptions": [
+  "Daily candles for the signal",
+  "Weekly 20 EMA from the daily closes of finished weeks (the Lab has no weekly candles)",
+  "The Lab's 20 coins and sizing (5 open trades, equal stakes) instead of Bitcoin alone"
+ ],
+ "why": "A well-known open-source momentum script with a clear trailing exit; across 20 coins it gets enough trades to judge.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 20
+}

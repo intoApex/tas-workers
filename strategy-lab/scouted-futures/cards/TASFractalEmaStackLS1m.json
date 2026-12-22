@@ -1,0 +1,22 @@
+{
+ "id": "TASFractalEmaStackLS1m",
+ "title": "Williams fractal pullback in a 20/50/100 EMA stack, 1-minute (Trade Pro)",
+ "found": "2026-12-22",
+ "source": {
+  "kind": "youtube",
+  "url": "https://traderssecondbrain.com/strategies/williams-fractal-ema-1-minute-bitcoin",
+  "author": "Trade Pro (YouTube), via Trader's Second Brain",
+  "note": "Video: 'Easy 1 Minute Scalping Trading Strategy | Simple But Effective'. Trader's Second Brain's replay on BTC spot lost almost everything."
+ },
+ "rules": "EMA 20 above 50 above 100: a confirmed down fractal whose candle pulled back to the 20 EMA (not the 100) goes long; stop at the 50 EMA, or the 100 EMA if the pullback went below the 50; target 1.5R. Mirror for shorts. 1-minute candles.",
+ "assumptions": [
+  "Standard 5-candle Williams fractal, acted on when confirmed (2 candles later)",
+  "'Pulled back' = the fractal candle's low reached the 20 EMA but stayed above the 100 EMA (mirror for shorts)",
+  "Stop level read on the signal candle; 1x leverage with the Lab's sizing"
+ ],
+ "why": "One of the most-watched 1-minute scalps on YouTube; 1-minute bots are rare on the board, and costs decide them.",
+ "timeframe": "1m",
+ "board": "futures",
+ "family": "trend",
+ "expected_trades_30d": 300
+}

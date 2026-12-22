@@ -1,0 +1,22 @@
+{
+ "id": "TASFirstCandleFalseBreakLS5m",
+ "title": "False break of the first 4-hour New York candle, 5-minute entries (Data Trader)",
+ "found": "2026-12-22",
+ "source": {
+  "kind": "youtube",
+  "url": "https://traderssecondbrain.com/strategies/first-4-hour-candle-false-break-5-minute",
+  "author": "Data Trader (YouTube), via Trader's Second Brain",
+  "note": "Video: 'The BEST 5 Minute Scalping Strategy Ever (Simple and Proven)'. Trader's Second Brain's 3-year replay on BTC spot lost (PF 0.59)."
+ },
+ "rules": "First 4 hours of the New York day (00:00-04:00 NY) set a range. A 5-minute close outside it followed by a close back inside trades the other way: short after a false break of the high, long after one of the low. Stop at the extreme of the breakout move, target 2R, signals only on the range's day.",
+ "assumptions": [
+  "The New York day starts at midnight New York time",
+  "Breakout extreme = highest high (lowest low) since the range closed, up to the signal candle",
+  "1x leverage with the Lab's sizing (5 open trades, equal stakes)"
+ ],
+ "why": "A popular YouTube scalp that an independent replay found losing on Bitcoin spot: the leverage board, with shorts and 20 coins, is the forward test.",
+ "timeframe": "5m",
+ "board": "futures",
+ "family": "mean_reversion",
+ "expected_trades_30d": 150
+}

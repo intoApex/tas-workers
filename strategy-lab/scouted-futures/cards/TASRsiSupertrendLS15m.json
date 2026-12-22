@@ -1,0 +1,22 @@
+{
+ "id": "TASRsiSupertrendLS15m",
+ "title": "RSI breakout with the Supertrend, 1.5R target (Trading Rush)",
+ "found": "2026-12-22",
+ "source": {
+  "kind": "youtube",
+  "url": "https://tradingrush.net/i-tested-rsi-supertrend-trading-strategy-100-times-so-you-dont-have-to/",
+  "author": "Trading Rush",
+  "note": "About a 45% win rate over 100 trades at 1.5 to 1."
+ },
+ "rules": "RSI crosses above 70 while Supertrend is up: long; crosses below 30 while Supertrend is down: short. Stop on the Supertrend line at the signal candle, target 1.5R.",
+ "assumptions": [
+  "RSI 14 (Wilder)",
+  "Supertrend ATR 10, multiplier 3 (TradingView defaults)",
+  "15-minute candles (no timeframe given); 1x leverage with the Lab's sizing"
+ ],
+ "why": "RSI used as a breakout, not a fade, in the trend's direction: a momentum rule from a 100-trade video test.",
+ "timeframe": "15m",
+ "board": "futures",
+ "family": "momentum",
+ "expected_trades_30d": 150
+}

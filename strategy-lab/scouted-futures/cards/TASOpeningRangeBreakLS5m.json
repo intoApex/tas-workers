@@ -1,0 +1,22 @@
+{
+ "id": "TASOpeningRangeBreakLS5m",
+ "title": "New York opening range breakout on 5-minute candles, flat at noon (Alex Creed's test)",
+ "found": "2026-12-22",
+ "source": {
+  "kind": "blog",
+  "url": "https://alexcreed01.substack.com/p/the-930-trap-nine-years-of-bitcoin",
+  "author": "Alex Creed",
+  "note": "Nine years of BTCUSDT, 2,179 trades: he reports every variant negative after costs."
+ },
+ "rules": "Range = high and low of 09:30 to 10:00 New York time. First 5-minute close above the range high between 10:00 and 12:00 goes long, first close below the range low goes short; one signal a day. Stop at the other side of the range, target 2R, flat at 12:00 New York time.",
+ "assumptions": [
+  "The Lab's 20 coins instead of Bitcoin alone",
+  "1x leverage with the Lab's sizing (5 open trades, equal stakes)",
+  "A trade whose stop ends up on the wrong side of its entry price is closed at once"
+ ],
+ "why": "The most-shared intraday setup, tested by its author and found wanting on Bitcoin: a forward test across 20 coins with real costs settles it for the Lab.",
+ "timeframe": "5m",
+ "board": "futures",
+ "family": "breakout",
+ "expected_trades_30d": 120
+}

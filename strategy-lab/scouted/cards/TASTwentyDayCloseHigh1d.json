@@ -1,0 +1,22 @@
+{
+ "id": "TASTwentyDayCloseHigh1d",
+ "title": "Buy a 20-day closing high, sell when it is five days old (dima's breakout research)",
+ "found": "2026-12-22",
+ "source": {
+  "kind": "blog",
+  "url": "https://dimaquant.substack.com/p/do-breakouts-work-in-crypto-research",
+  "author": "dima (dimaquant)",
+  "note": "Binance perpetuals 2021-2025, top 40 coins: net Sharpe about 1.3 long only, after 10 bps costs."
+ },
+ "rules": "Buy when the daily close is the highest of the last 20 closes (today included). Hold while the latest 20-day closing high is under five days old; sell at the first daily close five days after it. No stop, no target. Long only.",
+ "assumptions": [
+  "The Lab's 20 coins and sizing (5 open trades, equal stakes) instead of the monthly top 40 at 2.5% each",
+  "No stop, as in the source (-99% placeholder)",
+  "Spot candles instead of perpetuals"
+ ],
+ "why": "A clean, published breakout rule with a stated time exit and a long sample behind it; a forward test shows whether the long side holds now.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "breakout",
+ "expected_trades_30d": 15
+}

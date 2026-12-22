@@ -1,0 +1,22 @@
+{
+ "id": "TASSupertrendEma200LS1h",
+ "title": "Supertrend flip with a 200 EMA filter, 1.5R target (Trading Rush)",
+ "found": "2026-12-22",
+ "source": {
+  "kind": "youtube",
+  "url": "https://tradingrush.net/supertrend-indicator-tested-100-times-so-you-dont-have-to/",
+  "author": "Trading Rush",
+  "note": "About a 46% win rate over 100 trades at 1.5 to 1 (forex pairs), described as profitable."
+ },
+ "rules": "Supertrend turns up with the close above the 200 EMA: long; turns down with the close below it: short. Stop on the Supertrend line at the signal candle, target 1.5R.",
+ "assumptions": [
+  "Supertrend ATR 10, multiplier 3 (TradingView defaults; none given)",
+  "1-hour candles (no timeframe given)",
+  "1x leverage with the Lab's sizing (5 open trades, equal stakes)"
+ ],
+ "why": "A 100-trade test from one of the biggest strategy-testing channels, with a clear stop and target; TvSupertrend1h (always in, flip to flip) is a different rule.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "trend",
+ "expected_trades_30d": 60
+}
