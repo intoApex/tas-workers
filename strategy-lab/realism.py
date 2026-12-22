@@ -446,16 +446,24 @@ COPY_CONFIRM_DAYS = 30   # days since it became a Candidate, over which it is up
 def record_shape(trades, end_ms):
     """What a record is made of: on how many days it opened trades, how much of its profit came from its best day (by the day a
     trade closed, UTC), and when it last opened one. best_day_share is None when the record is not up. Trades still open at the
-    end count at their value then."""
+    end count at their value then. best_day_usd and best_week_usd (2026-12-23, asked for by a reader on Reddit): what the best day
+    and the best 7 days in a row made, so anyone can see the record without them, up or down."""
     day = lambda ms: dt.datetime.fromtimestamp(int(ms) / 1000, dt.timezone.utc).date()
     if not trades: return {"trade_days": 0, "best_day": None, "best_day_share": None, "last_trade": None, "trades_14d": 0}
-    by = {}
+    by = {}; week = dt.timedelta(days=7)
     for t in trades: by[day(t["close_timestamp"])] = by.get(day(t["close_timestamp"]), 0.0) + float(t.get("profit_abs") or 0.0)
     total = sum(by.values()); best = max(by, key=by.get)
     opens = [int(t["open_timestamp"]) for t in trades]
     return {"trade_days": len({day(x) for x in opens}), "best_day": str(best),
-            "best_day_share": round(by[best] / total, 4) if total > 0 else None, "last_trade": str(day(max(opens))),
+            "best_day_share": round(by[best] / total, 4) if total > 0 else None, "best_day_usd": round(by[best], 2),
+            "best_week_usd": round(max(sum(v for d, v in by.items() if a <= d < a + week) for a in by), 2), "last_trade": str(day(max(opens))),
             "trades_14d": sum(x >= int(end_ms) - COPY_ACTIVE_DAYS * 86_400_000 for x in opens)}
+
+
+def median_day(curve):
+    """The middle day of a record in dollars, open positions at their price each midnight (UTC), or None under 5 whole days."""
+    eq = [float(x) for x in ((curve or {}).get("daily") or {}).get("equity") or []]
+    return round(statistics.median(b - a for a, b in zip(eq[:-1], eq[1:])), 2) if len(eq) >= 6 else None
 
 
 def candidate_since(prev, r, today):

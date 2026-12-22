@@ -61,7 +61,17 @@ check("... and is dropped if it loses the stage", realism.candidate_since(cs, {"
 ms = lambda d, h=0: int(dt.datetime(2026, 12, d, h, tzinfo=dt.timezone.utc).timestamp() * 1000)
 tr = lambda a, b, pr: {"open_timestamp": ms(a, 3), "close_timestamp": ms(b, 9), "profit_abs": pr}
 s1 = realism.record_shape([tr(1, 1, 2), tr(5, 5, 60), tr(5, 5, 28), tr(9, 9, -10), tr(10, 11, 20)], ms(21))
-check("a record's shape: days with trades, the best day's share, the last trade", s1 == {"trade_days": 4, "best_day": "2026-12-05", "best_day_share": 0.88, "last_trade": "2026-12-10", "trades_14d": 2}, s1)
+check("a record's shape: days with trades, the best day's share, the last trade", s1 == {"trade_days": 4, "best_day": "2026-12-05", "best_day_share": 0.88, "last_trade": "2026-12-10", "trades_14d": 2,
+                                                                                             "best_day_usd": 88.0, "best_week_usd": 98.0}, s1)
+check("the best week is any 7 days in a row, also in a losing record", realism.record_shape([tr(1, 1, -50), tr(3, 3, 10), tr(9, 9, 10), tr(10, 10, 5)], ms(21))["best_week_usd"] == 20.0)
+check("the middle day, from the wallet at each midnight; too short a record has none", realism.median_day({"daily": {"equity": [1000, 1001, 999, 999, 1004, 1005]}}) == 1.0
+      and realism.median_day({"daily": {"equity": [1000, 1001]}}) is None and realism.median_day(None) is None)
+import tempfile, json as _j  # a record that stopped before these numbers existed gets them from its saved trades
+lab.PUB = tempfile.mkdtemp(); os.makedirs(os.path.join(lab.PUB, "trades"))
+_j.dump({"trades": [tr(1, 1, 5), tr(9, 9, 7)], "end": "2026-12-20 02:00:00"}, open(os.path.join(lab.PUB, "trades", "Old.json"), "w"))
+o = {"live": {"trades": 2, "profit_total": 0.012}}; was = o["live"]; lab.saved_shape("Old", o, {"daily": {"equity": [1000, 1005, 1005, 1005, 1005, 1012]}})
+check("a frozen record gets its shape from its saved trades, its other numbers untouched", o["live"]["shape"]["best_week_usd"] == 7.0 and o["live"]["shape"]["median_day_usd"] == 0.0 and o["live"]["trades"] == 2 and "shape" not in was, o)
+o = {"live": {"trades": 3}}; lab.saved_shape("Old", o, None); check("... but not from another record's trades", o == {"live": {"trades": 3}}, o)
 check("a losing record has no best-day share; an empty one has no trade", realism.record_shape([tr(1, 1, -2)], ms(21))["best_day_share"] is None and realism.record_shape([], ms(21))["trade_days"] == 0)
 
 check("a Hyperliquid pair lines up with the Lab's", lab.binance_pair("BTC/USDC:USDC") == "BTC/USDT" and lab.binance_pair("ARB/USDC:USDC") == "ARB/USDT")
