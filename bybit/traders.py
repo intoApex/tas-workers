@@ -23,7 +23,7 @@ row's number formats (no names), so a change in Bybit's formats shows up there f
 Nicknames and leader marks are Bybit's public list data. Standard library only.
 Field names checked from this server on 2026-11-13 (probes/bybit_copytrading.sh); values were not seen when this was written.
 """
-import datetime as dt, json, os, re, sys, time, urllib.request
+import datetime as dt, gzip, json, os, re, sys, time, urllib.request
 
 API = "https://api.bybit.com"
 LIST = "/v5/copy-trade/recommend-leader-list"
@@ -168,6 +168,19 @@ def formats(row):
     return {"fields": keep, "yieldTrend_first": yt[:2], "yieldTrend_last": yt[-2:], "yieldTrend_n": len(yt)}
 
 
+def save_day(day, res):
+    """Bybit's whole list as it was that day, kept for good (2026-12-22): returns.json only holds the last WATCH_DAYS + 40 days
+    of traders still watched, and a list that has moved on can't be asked for again. A failed write never stops the run."""
+    path = os.path.join(DATA, "days", day + ".json.gz")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with gzip.open(path + ".tmp", "wt", encoding="utf-8") as f:
+            json.dump(res, f, separators=(",", ":"), ensure_ascii=False)
+        os.replace(path + ".tmp", path)
+    except OSError as e:
+        print("day not saved:", e, flush=True)
+
+
 def run(now=None):
     now = now or dt.datetime.now(dt.timezone.utc)
     today = now.date().isoformat()
@@ -178,6 +191,7 @@ def run(now=None):
     rows = [r for r in (res.get("list") or []) if isinstance(r, dict) and r.get("leaderMark")]
     if not rows:
         raise ValueError("list: no rows with a leaderMark; result keys " + str(sorted(res.keys()))[:200])
+    save_day(today, res)
     reading, matched, of = pick_reading(rows)
 
     watch_path, hist_path = os.path.join(DATA, "watch.json"), os.path.join(DATA, "returns.json")

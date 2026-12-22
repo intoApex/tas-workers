@@ -113,6 +113,15 @@ ANS["v"] = wrap([row("A", steady)])
 rc = bt.main(); s9 = jl(tmp + "/public/status.json")
 check("a good run writes the status with the curve reading and the formats", rc == 0 and s9["ok"] and s9["curve"]["reading"] == {"kind": "running", "scale": 100} and "fields" in s9["formats"], s9)
 
+# ---------- every day's list is kept for good, with the traders that vanished later (2026-12-22) ----------
+import gzip
+bt.run(NOW + dt.timedelta(days=400)); bt.run(NOW + dt.timedelta(days=401))  # the second run is the one that lets it go
+days = sorted(os.listdir(tmp + "/data/days"))
+first = json.load(gzip.open(tmp + "/data/days/2026-11-14.json.gz", "rt", encoding="utf-8"))
+check("the first day's list is still there 400 days on, whole, with the trader Bybit dropped",
+      "2026-11-14.json.gz" in days and {r["leaderMark"] for r in first["list"]} >= {"A", "B"} and len(first["list"][0]["yieldTrend"]) == 30, days)
+check("while the working file has let that trader go", "B" not in jl(tmp + "/data/returns.json"))
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)
