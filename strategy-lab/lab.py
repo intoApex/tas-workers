@@ -189,7 +189,7 @@ BAD_ATTRS |= {"read_csv", "read_json", "read_html", "read_xml", "read_pickle", "
               "savez_compressed", "load", "save", "file_dump_json", "file_dump_joblib", "file_load_json", "json_load", "urlopen"}
 # 2026-12-23, before a few hundred less-known repos were let in: the ways round the lists above. A module that a strategy may import
 # often imports os or sys itself (pd.io.common.os, logging.sys.modules), numpy and logging can open files and sockets, and
-# operator.attrgetter, pd.eval and df.query take names as text. Of the 1,457 files read that day, 12 lose out.
+# operator.attrgetter, pd.eval and df.query take names as text. Of the 1,457 files read that day, 8 lose out.
 BAD_ATTRS |= {"os", "_os", "sys", "_sys", "io", "_io", "subprocess", "socket", "shutil", "builtins", "_builtins", "importlib", "ctypes", "ctypeslib",
               "codecs", "modules", "inspect", "pickle", "pathlib", "tempfile", "multiprocessing", "threading", "asyncio", "urllib", "requests",
               "runpy", "pty", "environ", "f2py", "distutils", "npyio", "DataSource", "handlers", "FileHandler", "basicConfig", "attrgetter",
