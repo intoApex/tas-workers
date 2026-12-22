@@ -142,10 +142,24 @@ what is missing. The summary counts the copies and the bots ready (`minute_by_mi
 
 Tests: `python3 tests/test_lab_checks.py`, `python3 tests/test_lab_refusals.py`, `python3 tests/test_lab_copy_ready.py`.
 
-## The one thing that cannot be fetched again
+## What cannot be fetched again
 
-Everything here can be rebuilt from public sources except the daily share prices behind our own vault records (Paradex,
-Orderly, Kamino, Lagoon, dHEDGE): a past day's price is gone once the day is over. They live in
+Anyone can replay a public strategy on Binance's public candles. These can't be rebuilt by anyone once the moment has passed, so
+none of them is ever deleted:
+
+- **Order books, every 15 minutes:** Binance for the Lab's 20 coins (`costs/books-<day>.jsonl` in each lab's data folder, since
+  2026-12-03; packed to `.jsonl.gz` after 30 days, about 140 KB a day per lab) and Hyperliquid for its busiest markets
+  (`hl-recorder/costs/`, since 2026-12-09).
+- **Hyperliquid's 1-minute candles:** its API only serves the most recent ones (`hl-recorder/`, since 2026-12-06).
+- **Fills of the live paper copies** (`runner/<bot>/events.jsonl`).
+- **Who was on the copy-trading lists each day**, including the ones that vanished later: OKX, Hyperliquid, Polymarket, and Bybit
+  (`bybit-traders/days/<day>.json.gz`, since 2026-12-22; before that only the traders we still follow).
+- **Vault share prices**, below. They are the only ones with a copy off this server so far.
+
+### Vault share prices
+
+The daily share prices behind our own vault records (Paradex, Orderly, Kamino, Lagoon, dHEDGE): a past day's price is gone once
+the day is over. They live in
 `/srv/tas/data/vaults/<venue>/prices/<day>.json` and `/srv/tas/data/dhedge/prices/<day>.json`.
 
 - **Backup.** Each scan also publishes the whole history as one file, `vaults/<venue>-prices.json` and `dhedge/prices.json`
@@ -185,7 +199,7 @@ MIT
   Each result also carries `inside`: what the strategy's code contains (candles, indicators its code calls, how it sells, where the
   stop sits) and one sentence built from those facts. `strategy-lab/inside.py` reads the frozen file with Python's `ast` module and
   never runs it; a value that isn't spelled out in the code is left out. Tests: `python3 tests/test_inside.py`.
-- `strategy-lab/realism.py` (2026-12-03, from the Dec 1 audit): what a forward record is worth once the backtester's kindness is taken out, worked out from each record's own trades and candles on disk, so the daily run does not get longer. Both labs sample Binance's order book for their 20 coins every 15 minutes (`costs/` in each lab's data folder, 30 days kept) and publish the cost model they used at `strategy-lab/costs.json` and `strategy-lab-futures/costs.json`. Each result gets `realism`: `after_costs` (market orders pay the median cost of crossing the book for that size; a limit order counts only if the price went at least one tick through it within its candle and the next, so an entry that was only touched is dropped and an exit that was only touched is moved; `profit_total_stressed` charges every fill the 90th-percentile cost), `holding` (the 20 coins held with the strategy's own exposure, hour by hour), `twins` (the share of 1,000 random-entry twins it beats: same coins, lengths, stakes, leverage and fees, random entry minutes, seeded by name and day) and `luck` (the deflated Sharpe ratio of Bailey and Lopez de Prado across every strategy with 10 or more days of record). Then `stage` (testing, candidate, proven_paper) and `stage_needs`, the rules not met yet, in words. Between daily runs, after the lookahead backlog, each strategy gets Freqtrade's recursive analysis once (`recursive_ok`: every indicator within 1% of its value with 499 candles of warm-up). Tests, no network: `python3 tests/test_lab_realism.py`.
+- `strategy-lab/realism.py` (2026-12-03, from the Dec 1 audit): what a forward record is worth once the backtester's kindness is taken out, worked out from each record's own trades and candles on disk, so the daily run does not get longer. Both labs sample Binance's order book for their 20 coins every 15 minutes (`costs/` in each lab's data folder; every day is kept since 2026-12-22, packed after 30 days) and publish the cost model they used at `strategy-lab/costs.json` and `strategy-lab-futures/costs.json`. Each result gets `realism`: `after_costs` (market orders pay the median cost of crossing the book for that size; a limit order counts only if the price went at least one tick through it within its candle and the next, so an entry that was only touched is dropped and an exit that was only touched is moved; `profit_total_stressed` charges every fill the 90th-percentile cost), `holding` (the 20 coins held with the strategy's own exposure, hour by hour), `twins` (the share of 1,000 random-entry twins it beats: same coins, lengths, stakes, leverage and fees, random entry minutes, seeded by name and day) and `luck` (the deflated Sharpe ratio of Bailey and Lopez de Prado across every strategy with 10 or more days of record). Then `stage` (testing, candidate, proven_paper) and `stage_needs`, the rules not met yet, in words. Between daily runs, after the lookahead backlog, each strategy gets Freqtrade's recursive analysis once (`recursive_ok`: every indicator within 1% of its value with 499 candles of warm-up). Tests, no network: `python3 tests/test_lab_realism.py`.
 - `strategy-lab/league/` (2026-11-22): the AI league's frozen bots, one folder per season, run on the leverage board with their own table (`league` in its results.json). How: `strategy-lab/league/README.md`. Tests: `python3 tests/test_league.py`, `python3 tests/test_league_files.py` (each bot file is its answer byte for byte), and the offline harness runs a test season.
 - `strategy-lab-futures` (compose.yaml, same `strategy-lab/lab.py` with `LAB_MODE=futures`): the leverage board. Binance USDT perpetual futures, isolated margin, $1,000 paper wallet, funding fees and liquidations included, shorting allowed. It runs the official collection's futures strategies and our own leverage ladder in `strategy-lab/baselines-futures/` (holding Bitcoin, a long-and-short trend rule and RSI dip buying, each at several leverage levels). Results: https://workers.tradingagentstack.com/strategy-lab-futures/results.json Never ranked together with the spot lab. Both labs publish `max_drawdown_marked`: the worst drop of the wallet with open positions valued every hour, next to Freqtrade's own drawdown, which only moves when a trade closes.
 - `bybit/traders.py` (deploy.sh, daily after 01:45 UTC): the lead traders Bybit recommends for Classic copy trading (a short list chosen by Bybit, not a full leaderboard), from the unsigned route Bybit's own AI connector uses. No key. Bybit refuses US servers, so it can only run here. It keeps Bybit's own 30-day figures, works out a worst drop from Bybit's 30-point ROI curve only when its reading of that curve lands on Bybit's own 30-day ROI, saves each day's return so a record can grow past 30 days, and follows every trader from the day it was first recommended. Publishes `bybit/traders.json` and `bybit/status.json` (health, how the curve was read, and the first row's number formats without names). Tests: `tests/test_bybit_traders.py`.

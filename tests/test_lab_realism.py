@@ -37,6 +37,34 @@ typ, st = m["ETH/USDT"]["buy"]["250"]["typical"], m["ETH/USDT"]["buy"]["250"]["s
 check("typical is the median, stressed the 90th percentile", abs(typ - 2.45) < 0.01 and st > typ, (typ, st))
 check("a size above the largest sampled one costs more, not the same", realism.side_cost(m, "ETH/USDT", "buy", 40000, "typical") > m["ETH/USDT"]["buy"]["10000"]["typical"])
 
+# ---- every day of samples is kept: the newest 30 as they are, older ones packed (2026-12-22) ----
+import gzip
+d2 = tempfile.mkdtemp()
+line = lambda i: json.dumps({"t": 1_796_000_000 + i, "pair": "ETH/USDT", "mid": 100.0 + i}) + "\n"
+days = [f"2026-{'11' if i < 30 else '12'}-{(i % 30) + 1:02d}" for i in range(33)]
+for i, day in enumerate(days): open(os.path.join(d2, f"books-{day}.jsonl"), "w").write(line(i) * 50)
+done = realism.pack_books(d2)
+left = sorted(os.listdir(d2))
+check("33 days: the 3 oldest are packed, 30 stay plain, none is deleted", len(done) == 3 and len(left) == 33 and sum(f.endswith(".gz") for f in left) == 3
+      and not any(f.endswith(".part") for f in left), left[:5])
+check("a packed day reads back word for word", gzip.open(os.path.join(d2, f"books-{days[0]}.jsonl.gz"), "rt").read() == line(0) * 50)
+check("packing again changes nothing", realism.pack_books(d2) == [] and sorted(os.listdir(d2)) == left)
+open(os.path.join(d2, f"books-{days[0]}.jsonl"), "w").write(line(99))  # a late line for a day already packed
+for i in range(33, 36): open(os.path.join(d2, f"books-2026-12-{i - 29:02d}.jsonl"), "w").write(line(i))
+realism.pack_books(d2)
+check("a late line joins its packed day, and the day keeps what it had", gzip.open(os.path.join(d2, f"books-{days[0]}.jsonl.gz"), "rt").read() == line(0) * 50 + line(99))
+real_open = gzip.open
+class Bad:
+    def __init__(self, *a): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def write(self, b): pass
+d3 = tempfile.mkdtemp()
+for i, day in enumerate(days[:32]): open(os.path.join(d3, f"books-{day}.jsonl"), "w").write(line(i))
+realism.gzip.open = lambda path, mode="rb": Bad() if mode == "wb" else real_open(path, mode)
+got = realism.pack_books(d3); realism.gzip.open = real_open
+check("if the packed copy can't be read back, the plain file stays", got == [] and len([f for f in os.listdir(d3) if f.endswith(".jsonl")]) == 32, os.listdir(d3)[:4])
+
 # ---- the trade-through rule on 1-minute candles ----
 class FakeCandles:
     def __init__(self, rows): self.rows = rows

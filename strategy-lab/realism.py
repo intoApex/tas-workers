@@ -21,10 +21,11 @@ produced and from candles and order-book samples on disk, so the daily run does 
 The stage each strategy has reached (testing, candidate, proven on paper) is worked out from these with the rules
 published on the methodology page, together with the list of rules it does not meet yet.
 """
-import datetime as dt, glob, hashlib, json, math, os, statistics, time, urllib.request
+import datetime as dt, glob, gzip, hashlib, json, math, os, statistics, time, urllib.request
 
 SIZES = (100, 250, 500, 1000, 2500, 5000, 10000)   # order sizes in USDT whose cost is recorded
 SAMPLE_EVERY = 900                                  # seconds between order-book samples
+PLAIN_DAYS = 30                                     # the newest days of samples stay unpacked; older ones are gzipped and kept
 MODEL_DAYS = 7                                      # days of samples behind the cost model
 MIN_SAMPLES = 24                                    # a coin needs this many samples before it gets a cost
 MARKET_EXITS = {"stop_loss", "stoploss", "trailing_stop_loss", "stoploss_on_exchange", "liquidation",
@@ -86,10 +87,30 @@ def sample_books(pairs, fut, folder, now=None):
     if rows:
         with open(os.path.join(folder, "books-" + dt.datetime.utcfromtimestamp(now).strftime("%Y-%m-%d") + ".jsonl"), "a") as f:
             for r in rows: f.write(json.dumps(r, separators=(",", ":")) + "\n")
-    for old in sorted(glob.glob(os.path.join(folder, "books-*.jsonl")))[:-30]:  # keep 30 days
-        try: os.remove(old)
-        except OSError: pass
+    pack_books(folder)
     return len(rows)
+
+
+def pack_books(folder, plain=PLAIN_DAYS):
+    """Every day's order-book samples are kept for good (2026-12-22; until then a day was deleted after 30). Nobody can fetch
+    a past order book again, so this is the one part of the cost model that can't be rebuilt. The newest `plain` days stay as
+    they are, for cost_model(); older ones are gzipped to about a tenth. A day's plain file goes only once its packed copy has
+    been read back and matches it, byte for byte. Returns the days packed now."""
+    done = []
+    for old in sorted(glob.glob(os.path.join(folder, "books-*.jsonl")))[:-plain]:
+        gz, tmp = old + ".gz", old + ".gz.part"
+        try:
+            data = open(old, "rb").read()
+            if os.path.exists(gz):  # packed on an earlier day, and more was written since: never lose either part
+                have = gzip.open(gz, "rb").read()
+                if not data.startswith(have): data = have + data
+            with gzip.open(tmp, "wb") as f: f.write(data)
+            if gzip.open(tmp, "rb").read() != data: raise OSError("the packed copy does not match")
+            os.replace(tmp, gz); os.remove(old); done.append(os.path.basename(old))
+        except (OSError, EOFError):
+            try: os.remove(tmp)
+            except OSError: pass
+    return done
 
 
 def fetch_ticks(pairs, fut, folder):
