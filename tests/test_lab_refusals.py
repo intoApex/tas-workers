@@ -137,6 +137,9 @@ check("switched off: nothing minute by minute, and no reason to show", lab.detai
 # admit(): reading and writing files or URLs through pandas, numpy or Freqtrade's helpers is refused (2026-12-12)
 HEAD = "from freqtrade.strategy import IStrategy\nimport pandas as pd\nimport numpy as np\nclass S(IStrategy):\n    def populate_indicators(self, df, md):\n"
 check("a URL read through pandas is refused", lab.admit(HEAD + "        x = pd.read_csv('https://example.com/x.csv')\n        return df\n")[0] == "uses read_csv")
+check("a FreqAI strategy is refused at intake", lab.admit(HEAD + "        df = self.freqai.start(df, md, self)\n        return df\n")[0] == "needs FreqAI (a trained model the Lab doesn't run)")
+check("FreqAI's feature hooks are refused too", lab.admit(HEAD + "        return df\n    def feature_engineering_expand_all(self, df, period, md, **kw):\n        return df\n")[0].startswith("needs FreqAI"))
+check("a plain strategy still gets in", lab.admit(HEAD + "        df['freqai_like'] = df['close']\n        return df\n") == (None, ["S"]))
 check("unpickling through pandas is refused", lab.admit(HEAD + "        x = pd.read_pickle('x.pkl')\n        return df\n")[0] == "uses read_pickle")
 check("writing a file through a DataFrame is refused", lab.admit(HEAD + "        df.to_csv('/public/strategy-lab/results.json')\n        return df\n")[0] == "uses to_csv")
 check("writing a file through numpy is refused", lab.admit(HEAD + "        np.save('x', df.values)\n        return df\n")[0] == "uses save")
