@@ -115,7 +115,7 @@ check("a good run writes the status with the curve reading and the formats", rc 
 
 # ---------- every day's list is kept for good, with the traders that vanished later (2026-12-22) ----------
 import gzip
-bt.run(NOW + dt.timedelta(days=400))
+bt.run(NOW + dt.timedelta(days=400)); bt.run(NOW + dt.timedelta(days=401))  # the second run is the one that lets it go
 days = sorted(os.listdir(tmp + "/data/days"))
 first = json.load(gzip.open(tmp + "/data/days/2026-11-14.json.gz", "rt", encoding="utf-8"))
 check("the first day's list is still there 400 days on, whole, with the trader Bybit dropped",
