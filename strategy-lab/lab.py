@@ -628,6 +628,12 @@ def admit(src, extra=()):
                 if a.name in bad_attrs or a.name in bad_calls: return "imports " + a.name, []
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in bad_calls: return "calls " + n.func.id, []
         elif isinstance(n, ast.Attribute) and n.attr in bad_attrs: return "uses " + n.attr, []
+    # FreqAI strategies need a trained model and a FreqAI config the Lab doesn't run, so they could only error until retired
+    # (two of the first collection files did, 2026-12-22). Refused at intake instead: self.freqai, or FreqAI's hooks.
+    for n in ast.walk(tree):
+        if (isinstance(n, ast.Attribute) and n.attr == "freqai") or (isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and (n.name.startswith("feature_engineering_") or n.name == "set_freqai_targets")):
+            return "needs FreqAI (a trained model the Lab doesn't run)", []
     strat = {"IStrategy"}; found = []  # strategy classes: IStrategy's children in this file, and their children
     for _ in range(8):
         for n in tree.body:
