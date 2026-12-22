@@ -1,0 +1,13 @@
+{
+ "repo": "webclinic017/algobot-new",
+ "commit": "0004e3c218cec5326d36d8c65ac196c7a0d69d53",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "5 strategies the Lab didn't have (5 spot, 0 leverage), 3 stars, updated 2020-06-23",
+ "found_by": "find_collections.py"
+}

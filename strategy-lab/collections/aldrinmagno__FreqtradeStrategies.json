@@ -1,0 +1,13 @@
+{
+ "repo": "aldrinmagno/FreqtradeStrategies",
+ "commit": "3d9c1b176faceca3c950f99c3c55c8a7abe77275",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (3 spot, 0 leverage), 1 stars, updated 2026-03-17",
+ "found_by": "find_collections.py"
+}

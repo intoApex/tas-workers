@@ -1,0 +1,13 @@
+{
+ "repo": "erdincyasar/freqtrade_kanaxe",
+ "commit": "a432777d654a5560ca1eafa931fd1b8b2da68e8f",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "44 strategies the Lab didn't have (44 spot, 0 leverage), 14 stars, updated 2021-11-15",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "evzpav/run-freqtrade-docker",
+ "commit": "ddf0098c2d95d3a5ec93cc2ccd3530867c4d2c9c",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "7 strategies the Lab didn't have (7 spot, 0 leverage), 4 stars, updated 2023-07-06",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "RamXX/freqtrade-public-bots",
+ "commit": "ab738b6426e3fa197864c13a7d2521ed50c177b2",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "14 strategies the Lab didn't have (14 spot, 0 leverage), 9 stars, updated 2022-11-12",
+ "found_by": "find_collections.py"
+}

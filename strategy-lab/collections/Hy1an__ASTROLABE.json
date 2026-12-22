@@ -1,0 +1,13 @@
+{
+ "repo": "Hy1an/ASTROLABE",
+ "commit": "e188a3d9ba4dfd64c3a38862ddb86c646dbd8564",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "5 strategies the Lab didn't have (5 spot, 0 leverage), 1 stars, updated 2026-12-13",
+ "found_by": "find_collections.py"
+}

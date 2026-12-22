@@ -1,0 +1,13 @@
+{
+ "repo": "davidcagoh/algo-traders",
+ "commit": "f094bc2d1fb796295967743ff1af6f608378c532",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "4 strategies the Lab didn't have (4 spot, 0 leverage), 0 stars, updated 2026-12-22",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "viktors1982/trading",
+ "commit": "e572140b1b8cb550cb244c67d363087b81bd4ab8",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "6 strategies the Lab didn't have (3 spot, 3 leverage), 36 stars, updated 2024-04-10",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "RoboticAutomations/freqtradestrategies",
+ "commit": "52c4bd40414645f079a980cf4486dc7af4061efb",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "88 strategies the Lab didn't have (41 spot, 47 leverage), 19 stars, updated 2026-09-15",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "henghasaint/freqtrade_user_data",
+ "commit": "aed1fe5708f0c4a1dffc47909b858677738cc65a",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (0 spot, 3 leverage), 1 stars, updated 2025-09-11",
+ "found_by": "find_collections.py"
+}

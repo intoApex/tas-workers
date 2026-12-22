@@ -1,0 +1,13 @@
+{
+ "repo": "aplicy-com/guarded-trader",
+ "commit": "3ee2a4ee51fbc9b912a0c18aceafd049c545784a",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (3 spot, 0 leverage), 2 stars, updated 2026-12-16",
+ "found_by": "find_collections.py"
+}

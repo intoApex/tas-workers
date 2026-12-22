@@ -1,0 +1,13 @@
+{
+ "repo": "He1met/freqtrade-ai",
+ "commit": "70c23dcadf559e1b4a13097b9c50d29ceb557e00",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "33 strategies the Lab didn't have (13 spot, 20 leverage), 0 stars, updated 2026-09-09",
+ "found_by": "find_collections.py"
+}

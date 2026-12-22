@@ -1,0 +1,13 @@
+{
+ "repo": "LazyPigPig/freqtrade-grid",
+ "commit": "d09269e25df6096c0f48133265fa1db91a9b9310",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "9 strategies the Lab didn't have (1 spot, 8 leverage), 6 stars, updated 2025-01-31",
+ "found_by": "find_collections.py"
+}

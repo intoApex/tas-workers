@@ -1,0 +1,13 @@
+{
+ "repo": "AiBotCoder-dev/crypto-trader",
+ "commit": "452fb7c8268d2b7a59e140ad77f25da707a0a35c",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "6 strategies the Lab didn't have (5 spot, 1 leverage), 2 stars, updated 2026-12-22",
+ "found_by": "find_collections.py"
+}

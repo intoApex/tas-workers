@@ -1,0 +1,13 @@
+{
+ "repo": "thino-dev/Freqtrade_Strategies",
+ "commit": "87e28f8f32c36dd18f1264eecdbbc3cf2da478b0",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (3 spot, 0 leverage), 1 stars, updated 2025-04-29",
+ "found_by": "find_collections.py"
+}

@@ -27,7 +27,7 @@ def run(fut, per_day):
     if fut: os.environ["LAB_MODE"] = "futures"
     else: os.environ.pop("LAB_MODE", None)
     m = importlib.reload(lab)
-    m.UD = tmp; m.COLLECTIONS = os.path.join(tmp, "coll"); m.COLLECTION_PER_DAY = per_day; m.FUT = fut; m.PINNED = []
+    m.UD = tmp; m.COLLECTIONS = os.path.join(tmp, "coll"); m.COLLECTION_PER_DAY = per_day; m.FUT = fut; m.PINNED = []; m.GATE_BETWEEN = False  # the order without the gate between the runs (test_lab_gate.py has that)
     os.makedirs(m.COLLECTIONS); os.makedirs(os.path.join(tmp, "strategies"))
     body = lambda c, extra=b"": (b"from freqtrade.strategy import IStrategy\nclass " + c + b"(IStrategy):\n    minimal_roi = {'0': 0.1}\n    stoploss = -0.1\n" + extra
                                   + b"    def populate_indicators(self, d, m): return d\n")

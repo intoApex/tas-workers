@@ -1,0 +1,13 @@
+{
+ "repo": "jcd1991/market-behavior-lab",
+ "commit": "5611c3a8eef82439963d38c2c147ccc64e2d7e14",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "11 strategies the Lab didn't have (3 spot, 8 leverage), 0 stars, updated 2026-10-08",
+ "found_by": "find_collections.py"
+}

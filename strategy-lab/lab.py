@@ -57,7 +57,26 @@ PINNED_SKIP = ("test", "hyperopt", "futures", "lookahead", "/old/", "deprecated"
 # COLLECTION_PER_DAY start each run, oldest first, through the -15% gate like any new bot. A file whose code is the same as
 # one already here (comments, spacing and class names aside) is not admitted: community repos copy each other a lot.
 COLLECTIONS = os.environ.get("LAB_COLLECTIONS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "collections"))
-COLLECTION_PER_DAY = int(os.environ.get("LAB_COLLECTION_PER_DAY", "25"))
+COLLECTION_PER_DAY = int(os.environ.get("LAB_COLLECTION_PER_DAY", "60"))  # 25 until 2026-12-23
+# Tested between the runs (2026-12-23, owner: "we need to constantly be testing new strategies"). Until then a queued file met the
+# -15% gate inside the daily run, 25 a day: about 750 files would have taken a month, and three of the first 25 that never
+# finish cost the Dec 22 run 5,500 of its 18,300 worker-seconds. The lab is idle about 20 hours a day, so now every queued file gets its 45-day backtest then, alone in its own folder
+# (gate_round), and the daily run only takes in files that have one:
+#  - past the bar: it starts a forward record, best backtest first, at most COLLECTION_PER_DAY strategies a run and only
+#    ROOM_TIGHT once a run takes longer than RUN_ROOM seconds (each running record is replayed every day, and the spot run
+#    has to be done before the leverage board's starts);
+#  - at or below the bar, or too quiet: listed as parked with its numbers, at most PARKED_PER_DAY a run. It costs the run nothing;
+#  - it doesn't run, or doesn't finish: not admitted, with the reason. It used to take a place on the board as an error;
+#  - its backtest made exactly the trades and the result of another file's: not admitted, the same bot under another name.
+# The backtest is the one the daily run would have done (same window, coins, rules and minute-by-minute settling) and the bot's
+# page shows the day it ran. Parked bots due a retest get it here too, the day before.
+GATE_BETWEEN = os.environ.get("LAB_GATE_BETWEEN", "1") != "0"
+GATE_FRESH_DAYS = 7     # a waiting file's backtest is run again after this many days
+GATE_TRIES = 2          # tries for a file whose backtest was killed (out of memory, or the lab stopped)
+GATE_SOURCES = 25       # collections read per round, so a long list of new ones doesn't hold the checks up
+PARKED_PER_DAY = int(os.environ.get("LAB_PARKED_PER_DAY", "200"))
+RUN_ROOM = int(os.environ.get("LAB_RUN_ROOM", "6600"))
+ROOM_TIGHT = 10
 _SHORTS = re.compile(rb"^\s*can_short\s*(?::\s*bool\s*)?=\s*True", re.M)
 
 _PRIORITY = {}
@@ -93,18 +112,66 @@ def code_keys(reg):
             ck.setdefault(code_key(raw, cl), os.path.basename(f))
     return ck
 
+def drop_queued(reg, name, why):
+    """A queued file that won't be admitted after all, with the reason."""
+    item = reg["queue"].pop(name); reg.setdefault("rejected", {})[item["label"]] = why[:300]
+    try: os.remove(os.path.join(UD, "queue", name))
+    except OSError: pass
+
+def read_queue(reg):
+    """The strategy classes of every queued file, kept with it. A file queued before 2026-12-23 is read again here, because
+    the read got stricter that day and it hasn't run yet."""
+    for name, item in list(reg.setdefault("queue", {}).items()):
+        if item.get("classes") is not None: continue
+        try: why, item["classes"] = admit(open(os.path.join(UD, "queue", name), encoding="utf-8", errors="replace").read())
+        except OSError: why = "its file is gone"
+        if why: drop_queued(reg, name, why)
+
+def pretest_fresh(p, today):
+    """A 45-day backtest done between the runs that is still recent enough to stand for the daily run's own."""
+    try: return bool(p) and 0 <= (today - dt.date.fromisoformat(p["on"])).days <= GATE_FRESH_DAYS + 1
+    except (KeyError, ValueError, TypeError): return False
+
+def starts_allowed():
+    """How many strategies may start a record this run: COLLECTION_PER_DAY, or ROOM_TIGHT once the last run took too long."""
+    try: secs = int(json.load(open(os.path.join(PUB, "status.json"))).get("seconds") or 0)
+    except Exception: secs = 0
+    return min(ROOM_TIGHT, COLLECTION_PER_DAY) if secs > RUN_ROOM else COLLECTION_PER_DAY
+
 def start_queued(reg, today):
-    """Move at most COLLECTION_PER_DAY queued collection files into the lab, oldest first. Returns how many."""
+    """Move queued collection files into the lab. Returns how many. With GATE_BETWEEN only files whose 45-day backtest is in:
+    those with a strategy past the bar first, best backtest first, then the ones to list as parked (see GATE_BETWEEN).
+    Without it, COLLECTION_PER_DAY a run, oldest first."""
     q = reg.setdefault("queue", {})
-    n = 0
-    for name in sorted(q, key=lambda k: (q[k].get("queued", ""), -int(q[k].get("priority") or 0), k)):
-        if n >= COLLECTION_PER_DAY: break
+    def move(name):
         src, dest = os.path.join(UD, "queue", name), os.path.join(UD, "strategies", name)
-        if not os.path.exists(src): q.pop(name, None); continue
-        if not os.path.exists(dest): os.replace(src, dest); reg["files"][name] = q[name]["label"]; n += 1
-        else: os.remove(src)
-        q.pop(name, None)
-    if n: log("collections: started", n, "queued files;", len(q), "still waiting")
+        item = q.pop(name)
+        if not os.path.exists(src): return False
+        if os.path.exists(dest): os.remove(src); return False
+        os.replace(src, dest); reg["files"][name] = item["label"]
+        for c, p in (item.get("pretest") or {}).items(): reg.setdefault("pretests", {})[c] = dict(p, file=name)
+        return True
+    if not GATE_BETWEEN:
+        n = 0
+        for name in sorted(q, key=lambda k: (q[k].get("queued", ""), -int(q[k].get("priority") or 0), k)):
+            if n >= COLLECTION_PER_DAY: break
+            n += move(name)
+        if n: log("collections: started", n, "queued files;", len(q), "still waiting")
+        return n
+    ready = {}  # file -> (its strategies past the bar, the best of their backtests)
+    for name, item in q.items():
+        ps = item.get("pretest") or {}
+        if not ps or any(c not in ps for c in item.get("classes") or []) or not all(pretest_fresh(p, today) for p in ps.values()): continue
+        good = [float(p["bt"]["profit_total"]) for p in ps.values() if p["bt"].get("status") == "ok" and not park_new(p["bt"], today)]
+        ready[name] = (len(good), max(good) if good else None)
+    n = started = parked = 0; room = starts_allowed()
+    for name in sorted((k for k in ready if ready[k][0]), key=lambda k: (-ready[k][1], k)):
+        if started >= room: break
+        if move(name): started += ready[name][0]; n += 1
+    for name in sorted(k for k in ready if not ready[k][0]):
+        if parked >= PARKED_PER_DAY: break
+        if move(name): parked += 1; n += 1
+    if n: log("collections:", started, "strategies start,", parked, "files listed as parked;", len(q), "still in the queue; room for", room)
     return n
 ALLOW_IMPORTS = {"freqtrade", "pandas", "numpy", "talib", "technical", "pandas_ta", "ta", "scipy", "numba", "datetime", "typing", "functools", "logging",
                  "math", "abc", "warnings", "decimal", "copy", "enum", "collections", "operator", "itertools", "re", "statistics", "dataclasses",
@@ -120,6 +187,13 @@ BAD_ATTRS |= {"read_csv", "read_json", "read_html", "read_xml", "read_pickle", "
               "read_clipboard", "to_csv", "to_json", "to_html", "to_xml", "to_pickle", "to_parquet", "to_feather", "to_orc", "to_excel",
               "to_hdf", "to_sql", "to_stata", "to_clipboard", "loadtxt", "genfromtxt", "fromfile", "tofile", "memmap", "savetxt", "savez",
               "savez_compressed", "load", "save", "file_dump_json", "file_dump_joblib", "file_load_json", "json_load", "urlopen"}
+# 2026-12-23, before a few hundred less-known repos were let in: the ways round the lists above. A module that a strategy may import
+# often imports os or sys itself (pd.io.common.os, logging.sys.modules), numpy and logging can open files and sockets, and
+# operator.attrgetter, pd.eval and df.query take names as text. Of the 1,457 files read that day, 8 lose out.
+BAD_ATTRS |= {"os", "_os", "sys", "_sys", "io", "_io", "subprocess", "socket", "shutil", "builtins", "_builtins", "importlib", "ctypes", "ctypeslib",
+              "codecs", "modules", "inspect", "pickle", "pathlib", "tempfile", "multiprocessing", "threading", "asyncio", "urllib", "requests",
+              "runpy", "pty", "environ", "f2py", "distutils", "npyio", "DataSource", "handlers", "FileHandler", "basicConfig", "attrgetter",
+              "methodcaller", "get_type_hints", "ForwardRef", "eval", "query"}
 STRIKES = 3  # runs in a row a strategy may time out or be killed before it is retired
 BT_TIMEOUT = int(os.environ.get("LAB_BT_TIMEOUT", "900"))
 LOOKAHEAD_TRIES = 2
@@ -621,9 +695,11 @@ def admit(src, extra=()):
         if isinstance(n, ast.Import):
             for a in n.names:
                 if a.name.split(".")[0] not in allow: return "imports " + a.name.split(".")[0], []
+                if a.name.startswith("logging.") or any(p in bad_attrs for p in a.name.split(".")[1:]): return "imports " + a.name, []
         elif isinstance(n, ast.ImportFrom):
             if n.level: return "imports a file next to it", []
             if (n.module or "").split(".")[0] not in allow: return "imports " + (n.module or "").split(".")[0], []
+            if (n.module or "").startswith("logging.") or any(p in bad_attrs for p in (n.module or "").split(".")[1:]): return "imports " + n.module, []
             for a in n.names:  # "from pandas import read_csv as rc" would get round the attribute check below (2026-12-12)
                 if a.name in bad_attrs or a.name in bad_calls: return "imports " + a.name, []
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in bad_calls: return "calls " + n.func.id, []
@@ -641,14 +717,20 @@ def admit(src, extra=()):
                 strat.add(n.name); found.append(n.name)
     return (None, found) if found else ("no strategy class", [])
 
-def fetch_pinned(reg):
+def new_collections(reg):
+    """Collections from strategy-lab/collections/ this board hasn't read yet."""
+    done = set(reg.get("pinned_done") or [])
+    return [(r, c, f, x, b) for r, c, f, x, b in load_collections() if b in ("both", "futures" if FUT else "spot") and r + "@" + c not in done]
+
+def fetch_pinned(reg, pinned=True, collections=None):
     """Admit each pinned community collection once. A file gets in only if it passes admit(), none of its classes is here
     already and its code isn't a copy of one here. Collections from strategy-lab/collections/ wait in the queue (2026-12-21)."""
     done = reg.setdefault("pinned_done", []); rejected = reg.setdefault("rejected", {})
     have = set(class_files()) | set(reg.get("queued_classes") or [])
     ck = code_keys(reg)
-    srcs = [(r, c, f, x, "pinned") for r, c, f, x in ([] if FUT else PINNED)]
-    srcs += [(r, c, f, x, b) for r, c, f, x, b in load_collections() if b in ("both", "futures" if FUT else "spot")]
+    srcs = [(r, c, f, x, "pinned") for r, c, f, x in (PINNED if pinned and not FUT else [])]
+    if collections is None: collections = [c for c in load_collections() if c[4] in ("both", "futures" if FUT else "spot")]
+    srcs += collections  # between the runs, gate_round reads the new ones; the daily run then only its own pinned sources
     for repo, sha, folders, extra, board in srcs:
         key = repo + "@" + sha
         # Done means its files were actually read: a source marked done with nothing admitted and nothing refused is fetched again.
@@ -683,13 +765,127 @@ def fetch_pinned(reg):
                 if os.path.exists(os.path.join(UD, "strategies", name)) or name in reg.setdefault("queue", {}): continue
                 os.makedirs(os.path.join(UD, "queue"), exist_ok=True)
                 open(os.path.join(UD, "queue", name), "wb").write(raw)
-                reg["queue"][name] = {"label": label, "queued": str(dt.date.today()), "priority": _PRIORITY.get(key, 0)}
+                reg["queue"][name] = {"label": label, "queued": str(dt.date.today()), "priority": _PRIORITY.get(key, 0), "classes": classes}
                 reg.setdefault("queued_classes", []).extend(classes)
             have |= set(classes); ck[k] = name; added += 1
         if not seen:
             log("pinned source had no files in the listed folders, will retry next run:", key); continue
         if key not in done: done.append(key)
         log("pinned source", key, "files read", seen, "admitted", added)
+
+def gate_jobs(reg, today):
+    """What the lab still has to backtest between the runs: (kind, class, file), files that never had one first (highest
+    priority, then oldest), then parked bots due a retest by tomorrow, then waiting files whose backtest is getting old."""
+    new, old, again = [], [], []
+    read_queue(reg)
+    for name, item in reg["queue"].items():
+        ps = item.get("pretest") or {}
+        for c in item.get("classes") or []:
+            p = ps.get(c)
+            if pretest_fresh(p, today + dt.timedelta(days=1)): continue
+            (old if p else new).append((-int(item.get("priority") or 0), item.get("queued", ""), name, c))
+    for n, m in reg.get("strategies", {}).items():
+        pk = m.get("parked")
+        if pk and not m.get("retired") and m.get("retest_tries", 0) < GATE_TRIES and dt.date.fromisoformat(pk["retest_on"]) <= today + dt.timedelta(days=1) and not pretest_fresh(m.get("pretest"), today):
+            again.append((pk["retest_on"], n))
+    return [("new", c, f) for _, _, f, c in sorted(new)] + [("retest", n, None) for _, n in sorted(again)] + [("new", c, f) for _, _, f, c in sorted(old)]
+
+def gate_test(kind, n, file, meta, end):
+    """One 45-day backtest as the daily run would do it: (its result, what the run would have remembered about the bot)."""
+    folder = os.path.join(UD, "gate", re.sub(r"[^A-Za-z0-9_.-]", "_", n)); shutil.rmtree(folder, ignore_errors=True); os.makedirs(folder)
+    start = end - dt.timedelta(days=BACKTEST_DAYS); keep = {}
+    try:
+        if kind == "retest":
+            return backtest(n, start, market=bool(meta.get("market_orders")), end=end, bdir=os.path.join(folder, "bt"), warm=meta.get("warmup")), keep
+        shutil.copy(os.path.join(UD, "queue", file), os.path.join(folder, file))  # alone in its folder: a file that can't load stops nothing else
+        bt = backtest(n, start, end=end, detail=DETAIL_TF or None, bdir=os.path.join(folder, "bt"), spath=folder)
+        if bt.get("status") == "timeout" and DETAIL_TF:
+            keep["detail_off"] = f"minute by minute was too slow for it (stopped after {BT_TIMEOUT} seconds on {dt.datetime.utcnow().date()})"
+            bt = backtest(n, start, end=end, bdir=os.path.join(folder, "bt"), spath=folder)
+        if bt.get("orders_note"): keep["market_orders"] = True
+        return bt, keep
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+def gate_public(reg):
+    """queue.json: how many strategies wait, how many were backtested each day, and where each waiting one stands."""
+    rows = []; today = dt.datetime.utcnow().date()
+    for name, item in reg.get("queue", {}).items():
+        for c in item.get("classes") or []:
+            p = (item.get("pretest") or {}).get(c); bt = (p or {}).get("bt") or {}
+            rows.append({"strategy": c, "source": item.get("label"), "queued": item.get("queued"),
+                         **({"tested_on": p["on"], "backtest": bt.get("profit_total"), "trades": bt.get("trades"),
+                             "next": "parked" if park_new(bt, today) else "starts a record"} if p else {})})
+    save_json(os.path.join(PUB, "queue.json"), {
+        "at": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "board": BOARD,
+        "about": "Community strategies waiting for the Lab. Each gets a 45-day backtest between the daily runs; the ones past the gate start a forward record, best first.",
+        "sources_to_read": len(new_collections(reg)), "waiting_for_a_backtest": sum("tested_on" not in r for r in rows),
+        "past_the_gate_waiting_to_start": sum(r.get("next") == "starts a record" for r in rows), "starts_per_day": starts_allowed(),
+        "by_day": reg.get("gate_days") or {}, "strategies": sorted(rows, key=lambda r: (r.get("backtest") is None, -(r.get("backtest") or 0), r["strategy"]))})
+
+def gate_round(deadline):
+    """The gate between the daily runs (2026-12-23, see GATE_BETWEEN): reads collections that are new, then backtests up to
+    CHECK_WORKERS strategies at once. True if it did something (call again), False if there is nothing to do or no time."""
+    if not GATE_BETWEEN or time.time() + 2 * BT_TIMEOUT + 300 > deadline: return False
+    reg = load_reg()
+    if not reg.get("data_through"): return False  # no candles yet: the first daily run comes first
+    today = dt.datetime.utcnow().date(); end = check_end(reg)
+    tried = reg.setdefault("source_tried", {})  # one that can't be fetched is tried once a day
+    fresh = [c for c in new_collections(reg) if tried.get(c[0] + "@" + c[1]) != str(today)][:GATE_SOURCES]
+    if fresh:
+        for c in fresh: tried[c[0] + "@" + c[1]] = str(today)
+        save_json(REG, reg); fetch_pinned(reg, pinned=False, collections=fresh); save_json(REG, reg); gate_public(reg)
+        return True
+    jobs = gate_jobs(reg, today)[:CHECK_WORKERS]
+    if not jobs: save_json(REG, reg); return False
+    dead = []
+    for kind, n, f in jobs:  # a try counts before it runs, so a backtest that brings the lab down cannot loop
+        if kind == "retest": reg["strategies"][n]["retest_tries"] = reg["strategies"][n].get("retest_tries", 0) + 1; continue
+        t = reg["queue"][f].setdefault("tries", {}); t[n] = t.get(n, 0) + 1
+        if t[n] > GATE_TRIES: dead.append((kind, n, f))
+    save_json(REG, reg)
+    from concurrent.futures import ThreadPoolExecutor
+    def run(job):
+        kind, n, f = job
+        if job in dead: return job, {"status": "killed", "error": f"its backtest stopped {GATE_TRIES} times before it finished"}, {}
+        try: return (job, *gate_test(kind, n, f, reg["strategies"].get(n) or {}, end))
+        except Exception as e: return job, {"status": "error", "error": "the backtest failed: " + repr(e)[:160]}, {}
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool: done = list(pool.map(run, jobs))
+    reg = load_reg()
+    if not reg.get("data_through"): return False  # the registry can't be read: write nothing over it
+    day = reg.setdefault("gate_days", {}).setdefault(str(today), {"tested": 0, "past_the_gate": 0, "parked": 0, "did_not_run": 0, "same_as_another": 0, "retests": 0})
+    seen = reg.setdefault("gate_seen", {})
+    for k in [k for k in seen if k != str(end)]: seen.pop(k)
+    seen = seen.setdefault(str(end), {})
+    for (kind, n, f), bt, keep in done:
+        asks = bt.pop("asks_for", None)
+        p = {"on": str(today), "bt": dict(bt, as_of=str(end)), "asks": asks, **keep}
+        if kind == "retest":
+            m = reg["strategies"].get(n)
+            if m is not None and bt.get("status") == "ok": m["pretest"] = p; m["retest_tries"] = 0; day["retests"] += 1
+            log("retest between runs", n, bt.get("status"), bt.get("profit_total")); continue
+        item = reg["queue"].get(f)
+        if item is None: continue
+        if bt.get("status") == "killed" and item.get("tries", {}).get(n, 0) < GATE_TRIES:
+            log("gate: killed, tried again later:", n); continue
+        first = n not in (item.get("pretest") or {}); day["tested"] += first
+        why = None
+        if bt.get("status") != "ok" or bt.get("profit_total") is None: why = "its 45-day backtest didn't run: " + str(bt.get("error") or bt.get("status") or "no result"); day["did_not_run"] += first
+        elif (bt.get("trades") or 0) >= PARK_MIN_TRADES:  # the same trades to the last digit: the same bot under another name
+            key = f"{bt.get('timeframe')}|{bt.get('trades')}|{bt.get('profit_total'):.12g}|{bt.get('max_drawdown')}"
+            if seen.setdefault(key, n) != n: why = f"its 45-day backtest made exactly the same trades and result as {seen[key]}"; day["same_as_another"] += first
+        if why:  # this strategy is out; the file goes too once none of its strategies is left
+            item["classes"] = [c for c in item.get("classes") or [] if c != n]; item.setdefault("out", {})[n] = why
+            (item.get("pretest") or {}).pop(n, None)
+            if n in (reg.get("queued_classes") or []): reg["queued_classes"].remove(n)  # its name is free for a file that works
+            if not item["classes"]: drop_queued(reg, f, "; ".join(sorted(set(item["out"].values()))))
+            log("gate: not admitted", n, why[:200]); continue
+        item.setdefault("pretest", {})[n] = p; item.get("tries", {}).pop(n, None)
+        pk = park_new(p["bt"], today); day["parked" if pk else "past_the_gate"] += first
+        log("gate:", n, "parked" if pk else "past the gate", bt.get("profit_total"), bt.get("trades"), "trades")
+    for k in sorted(reg["gate_days"])[:-60]: reg["gate_days"].pop(k)
+    save_json(REG, reg); gate_public(reg)
+    return True
 
 def strike(meta, why):
     meta["strikes"] = meta.get("strikes", 0) + 1
@@ -1806,8 +2002,9 @@ def run_once():
     runnable = install_league(reg) if FUT else {}
     fetch_sources(reg["files"])
     if FUT: fetch_fut_extra(reg["files"])
-    fetch_pinned(reg)
+    fetch_pinned(reg, collections=[] if GATE_BETWEEN else None)
     start_queued(reg, today)
+    if GATE_BETWEEN: gate_public(reg)
     hashes = record_hashes(reg)
     names, list_err = list_strategies()
     if not names: raise RuntimeError("no strategies loaded: " + (list_err or "")[-400:])
@@ -1817,6 +2014,9 @@ def run_once():
         if n in league_names: continue
         if n not in reg["strategies"]:
             f = cf.get(n, ""); reg["strategies"][n] = {"added": str(today), "file": f, "source": reg["files"].get(f, ""), "lookahead_bias": None}
+            p = (reg.get("pretests") or {}).get(n)
+            if p and p.get("file") == f: reg["strategies"][n]["pretest"] = p  # its 45-day backtest, done between the runs
+    reg.pop("pretests", None)
     save_json(REG, reg)
     code, out = sh(["freqtrade", "download-data", "-c", CFG, "--userdir", UD, "--timeframes", *TFS, "--days", "60"], 3600)
     if code != 0: log("download-data failed", out[-600:])
@@ -1898,12 +2098,13 @@ def run_once():
                         if c and n not in hidden: curves.append(c)
                 log("result", n, "parked", pk.get("on"), "retest", pk.get("retest_on"))
                 return out
-            bdir = slots.get(); running(n, True); t1 = time.time()
+            bdir = slots.get(); running(n, True); t1 = time.time(); pre = meta.pop("pretest", None); meta.pop("retest_tries", None)
             try:
-                bt = backtest(n, today - dt.timedelta(days=BACKTEST_DAYS), market=bool(meta.get("market_orders")), bdir=bdir, warm=meta.get("warmup"))
+                if pretest_fresh(pre, today): bt = dict(pre["bt"], asks_for=pre.get("asks"))  # done between the runs (2026-12-23)
+                else: bt = backtest(n, today - dt.timedelta(days=BACKTEST_DAYS), market=bool(meta.get("market_orders")), bdir=bdir, warm=meta.get("warmup"))
             finally:
                 running(n, False); slots.put(bdir)
-            if bt.get("status") == "ok": meta["labelled_on"] = str(today); bt["as_of"] = str(today)
+            if bt.get("status") == "ok": meta["labelled_on"] = str(today); bt.setdefault("as_of", str(today))
             asks = bt.pop("asks_for", None)
             pt = bt.get("profit_total")
             if bt.get("status") == "ok" and pt is not None and float(pt) > PARK_BAR and not too_quiet(bt):  # above the bar: a new forward record from today
@@ -1949,6 +2150,9 @@ def run_once():
         bdir = slots.get(); running(n, True); t1 = time.time()
         try:
             pr = prev.get(n) or {}
+            pre = meta.pop("pretest", None)  # a new bot's 45-day backtest, done between the runs (2026-12-23)
+            if not pretest_fresh(pre, today) or pr.get("backtest"): pre = None
+            else: meta.update({k: pre[k] for k in ("detail_off", "market_orders") if k in pre})
             det, why_not, budget = detail_plan(meta, pr)
             def run_bt(start, keep=False, wallet=None):
                 nonlocal det, why_not
@@ -1971,6 +2175,8 @@ def run_once():
             if pb.get("status") == "ok" and lab_on and (today - dt.date.fromisoformat(lab_on)).days < LABELLED_EVERY and not retry:
                 bt = {k: v for k, v in pb.items() if k not in ("days", "label")}
                 bt.setdefault("as_of", lab_on)
+            elif pre:
+                bt = dict(pre["bt"], asks_for=pre.get("asks")); meta["labelled_on"] = pre["bt"]["as_of"]
             else:
                 bt = run_bt(today - dt.timedelta(days=BACKTEST_DAYS))
                 if bt.get("status") == "ok": meta["labelled_on"] = str(today); bt["as_of"] = str(today)
@@ -2150,7 +2356,7 @@ def run_once():
                "cost_model_coins": len(costs), "luck": luck,
                "workers": RUN_WORKERS, "minute_by_minute": engine_counts(results),
                "seconds": round(time.time() - t0), "list_error": list_err, "download_error": dl_err,
-               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Next to the backtester's number each record shows a result after costs (order-book costs on market orders, the trade-through rule on limit orders), a stressed version, holding for the same exposure, 1,000 random-entry twins, a luck adjustment and its stage. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, grid and DCA bots whose replay takes more than a minute, and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. The AI league keeps the method its season started with. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze. Since Dec 21, 2026, a new strategy starts its forward record only if its 45-day backtest made more than -15%, and a strategy whose own record is at or below -15% after 30 days stops being replayed; a parked strategy stays listed with its numbers and the reason, and gets a fresh 45-day backtest every 30 days, starting a new record if it clears the bar (paid runs are never parked). Since Dec 22, 2026, a new bot's record starts with as many candles before its first day as a live Freqtrade bot gets from Binance (498 closed candles, whatever its file asks for), and so does the record of a bot whose indicators had not settled with the candles its file asks for, replayed from the same first day; each such record says what its file asks for, what it was given, and what the record said before. Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run, and lets Freqtrade find classes written with a space before the bracket; the files themselves are unchanged. The backtester fills at candle prices; next to that number each record shows a result after costs (market orders pay what crossing Binance's order book cost, sampled every 15 minutes; a limit order counts only when the price traded through it), a stressed version in which every fill pays the 90th-percentile cost, holding the coins for the same time in market, how it compares with 1,000 random-entry twins, a luck adjustment for the number of strategies tried, and the stage it has reached. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, grid and DCA bots whose replay takes more than a minute, and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. Bots the runner copies live (live paper copies on the same rules, trading as each candle closes) are compared each day with the replay of the same days, and the gap is published. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that fell more than 30% from a peak (the graveyard, which it never leaves) or that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze. Since Dec 21, 2026, a new strategy starts its forward record only if its 45-day backtest made more than -15%, and a strategy whose own record is at or below -15% after 30 days stops being replayed; a parked strategy stays listed with its numbers and the reason, and gets a fresh 45-day backtest every 30 days, starting a new record if it clears the bar (paid runs are never parked). Since Dec 22, 2026, a new bot's record starts with as many candles before its first day as a live Freqtrade bot gets from Binance (999 closed candles, whatever its file asks for), and so does the record of a bot whose indicators had not settled with the candles its file asks for, replayed from the same first day; each such record says what its file asks for, what it was given, and what the record said before.")}
+               "mode": MODE, "method": ("Leverage board. Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance USDT perpetual futures, 20 pairs, isolated margin, $1,000 paper wallet, 5 open trades, exchange fees and funding fees included, liquidations as the exchange's published margin tiers would trigger them. Shorting is allowed. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Next to the backtester's number each record shows a result after costs (order-book costs on market orders, the trade-through rule on limit orders), a stressed version, holding for the same exposure, 1,000 random-entry twins, a luck adjustment and its stage. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, grid and DCA bots whose replay takes more than a minute, and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. The AI league keeps the method its season started with. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze. Since Dec 21, 2026, a new strategy starts its forward record only if its 45-day backtest made more than -15%, and a strategy whose own record is at or below -15% after 30 days stops being replayed; a parked strategy stays listed with its numbers and the reason, and gets a fresh 45-day backtest every 30 days, starting a new record if it clears the bar (paid runs are never parked). Since Dec 23, 2026, community files get that 45-day backtest between the daily runs: those past the bar start a record, best first, and a file that doesn't run, or that makes exactly the same trades as another, is not admitted. Since Dec 22, 2026, a new bot's record starts with as many candles before its first day as a live Freqtrade bot gets from Binance (498 closed candles, whatever its file asks for), and so does the record of a bot whose indicators had not settled with the candles its file asks for, replayed from the same first day; each such record says what its file asks for, what it was given, and what the record said before. Never ranked together with the spot Strategy Lab." if FUT else "Two numbers per strategy, never mixed: a labelled backtest on the last 45 days, and the forward paper record from the day it was added here (out of sample; the backtester replayed over new candles each day, no real orders). Binance spot candles, 20 pairs, $1,000 paper wallet, 5 open trades, exchange fees included. Spot only: no leverage, no shorting. Each strategy's code is frozen on the day it is added (its SHA-256 is published with its result). Community collections are pinned to one commit, and a file is admitted only if a read of its code shows it imports nothing but the libraries a strategy needs. A strategy that cannot finish three runs in a row is retired. Strategies flagged by Freqtrade's lookahead analysis are marked. A compatibility layer puts back two names newer libraries removed (numpy.NAN and pandas fillna(method=)) so 15 older files can run, and lets Freqtrade find classes written with a space before the bracket; the files themselves are unchanged. The backtester fills at candle prices; next to that number each record shows a result after costs (market orders pay what crossing Binance's order book cost, sampled every 15 minutes; a limit order counts only when the price traded through it), a stressed version in which every fill pays the 90th-percentile cost, holding the coins for the same time in market, how it compares with 1,000 random-entry twins, a luck adjustment for the number of strategies tried, and the stage it has reached. Since the engine fixes of December 2026, each forward record is replayed with 1-minute candles inside each of the strategy's own candles wherever the strategy allows it, so a candle that touches both the stop and the target is settled in the order the prices came instead of guessed; strategies on 1-minute candles, grid and DCA bots whose replay takes more than a minute, and any whose minute-by-minute run is too slow are replayed candle by candle, and each record says which. The labelled backtest is refreshed weekly. A record that is up after stressed costs also shows a size limit: the largest paper wallet, up to $100,000, at which it stays up when every order pays the stressed order-book cost of its larger size. Bots the runner copies live (live paper copies on the same rules, trading as each candle closes) are compared each day with the replay of the same days, and the gap is published. Since Dec 20, 2026, the trades of a record are fixed up to its last quiet midnight (no position held, nothing opened just after it, nothing closed in the 24 hours before it) and each day's replay starts there with the wallet it had then, so a past number can't move; only bots that passed the warm-up check are cut, because their indicators settle within their warm-up and a later start sees the same signals. A bot that fell more than 30% from a peak (the graveyard, which it never leaves) or that the lookahead check flagged is no longer replayed: its last record stays published, with the day it froze. Since Dec 21, 2026, a new strategy starts its forward record only if its 45-day backtest made more than -15%, and a strategy whose own record is at or below -15% after 30 days stops being replayed; a parked strategy stays listed with its numbers and the reason, and gets a fresh 45-day backtest every 30 days, starting a new record if it clears the bar (paid runs are never parked). Since Dec 23, 2026, community files get that 45-day backtest between the daily runs: those past the bar start a record, best first, and a file that doesn't run, or that makes exactly the same trades as another, is not admitted. Since Dec 22, 2026, a new bot's record starts with as many candles before its first day as a live Freqtrade bot gets from Binance (999 closed candles, whatever its file asks for), and so does the record of a bot whose indicators had not settled with the candles its file asks for, replayed from the same first day; each such record says what its file asks for, what it was given, and what the record said before.")}
     save_json(os.path.join(PUB, "results.json"), {"as_of": str(today), "summary": summary, "results": results, **({"league": league} if league else {})})
     save_json(os.path.join(PUB, "not-admitted.json"), {"as_of": str(today), "about": "Files from the pinned community collections that were read and not admitted, with the reason.", "files": reg.get("rejected", {})})
     save_json(os.path.join(PUB, "status.json"), summary)
@@ -2179,7 +2385,7 @@ if __name__ == "__main__":
     # the lab's own files: a change to any of them restarts it between runs (inside.py is imported once and would stay stale)
     LOADED = {p: code_sig(p) for p in (ME, os.path.join(os.path.dirname(ME), "inside.py"), os.path.join(os.path.dirname(ME), "realism.py"))}
     os.makedirs(PUB, exist_ok=True)
-    LAST_SAMPLE = [0.0]
+    LAST_SAMPLE = [0.0]; TURN = [0]
     sh(["freqtrade", "create-userdir", "--userdir", UD], 120)
     while True:
         if any(code_changed(p, sig) for p, sig in LOADED.items()):
@@ -2201,7 +2407,10 @@ if __name__ == "__main__":
         else:
             try: worked = intake_round(next_run_epoch())  # quick checks of new strategies first (2026-12-18)
             except Exception as e: log("intake round failed:", repr(e)[:300])
-            if not worked and LOOKAHEAD_BETWEEN:
-                try: worked = lookahead_backlog(check_deadline())
-                except Exception as e: log("lookahead between runs failed:", repr(e)[:300])
+            turns = [("gate", gate_round)] + ([("lookahead", lookahead_backlog)] if LOOKAHEAD_BETWEEN else [])
+            TURN[0] += 1  # new strategies and checks take turns, so neither waits for the other (2026-12-23)
+            for what, f in (turns if TURN[0] % 2 else turns[::-1]):
+                if worked: break
+                try: worked = f(check_deadline())
+                except Exception as e: log(what, "between runs failed:", repr(e)[:300])
         if not worked: time.sleep(300)

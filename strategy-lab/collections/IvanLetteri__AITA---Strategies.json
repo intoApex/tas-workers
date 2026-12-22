@@ -1,0 +1,13 @@
+{
+ "repo": "IvanLetteri/AITA---Strategies",
+ "commit": "a4cb11d1d0822fbc7495938a5532bc5fa6251b84",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "38 strategies the Lab didn't have (38 spot, 0 leverage), 10 stars, updated 2022-09-28",
+ "found_by": "find_collections.py"
+}

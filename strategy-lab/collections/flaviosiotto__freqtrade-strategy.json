@@ -1,0 +1,13 @@
+{
+ "repo": "flaviosiotto/freqtrade-strategy",
+ "commit": "11ae1802f5bcaad50eb9e0c871c406478da27766",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "6 strategies the Lab didn't have (4 spot, 2 leverage), 2 stars, updated 2023-03-22",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "mlsys-io/PortfolioBench",
+ "commit": "fc7629f795487b5ada6af077159d8b003cb6321d",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "58 strategies the Lab didn't have (58 spot, 0 leverage), 4 stars, updated 2026-05-13",
+ "found_by": "find_collections.py"
+}

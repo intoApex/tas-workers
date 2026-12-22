@@ -1,0 +1,13 @@
+{
+ "repo": "doonstudio/freqtrade-lab",
+ "commit": "fb11d47385a594b91e90196123ae9cb44447021c",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "9 strategies the Lab didn't have (9 spot, 0 leverage), 0 stars, updated 2026-09-23",
+ "found_by": "find_collections.py"
+}

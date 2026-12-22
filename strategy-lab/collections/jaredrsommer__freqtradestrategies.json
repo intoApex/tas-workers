@@ -1,0 +1,13 @@
+{
+ "repo": "jaredrsommer/freqtradestrategies",
+ "commit": "9d66f71ce21f2f65feaad6bb967215be22a3cfd6",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "54 strategies the Lab didn't have (51 spot, 3 leverage), 24 stars, updated 2026-05-18",
+ "found_by": "find_collections.py"
+}

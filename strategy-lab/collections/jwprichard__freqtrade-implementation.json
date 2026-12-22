@@ -1,0 +1,13 @@
+{
+ "repo": "jwprichard/freqtrade-implementation",
+ "commit": "33d861d86036af538b2449b5d5293ed581eca856",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (3 spot, 0 leverage), 2 stars, updated 2025-08-01",
+ "found_by": "find_collections.py"
+}

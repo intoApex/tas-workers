@@ -1,0 +1,13 @@
+{
+ "repo": "marianolatorre/FT-QFLRSIPNR-HOPT",
+ "commit": "e306fd85bb24743124b8a90242d793831bf1b7c4",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "23 strategies the Lab didn't have (14 spot, 9 leverage), 6 stars, updated 2025-07-29",
+ "found_by": "find_collections.py"
+}

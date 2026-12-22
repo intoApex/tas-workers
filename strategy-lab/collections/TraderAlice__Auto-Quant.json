@@ -1,0 +1,13 @@
+{
+ "repo": "TraderAlice/Auto-Quant",
+ "commit": "bbab62bc957b7924c15e4254ee584accbc7e5865",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 9,
+ "added": "2026-12-23",
+ "why": "16 strategies the Lab didn't have (16 spot, 0 leverage), 405 stars, updated 2026-11-24",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "sweetheart-dev/freqtrade-strategies-lab",
+ "commit": "ed75eb14fd9d8a8491e5629a5b06087ac5120054",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (2 spot, 1 leverage), 1 stars, updated 2026-11-30",
+ "found_by": "find_collections.py"
+}

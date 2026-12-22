@@ -1,0 +1,13 @@
+{
+ "repo": "ibuilder/voltra",
+ "commit": "64a8e4f1684d112e969146ef727e0fe97c688805",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "5 strategies the Lab didn't have (5 spot, 0 leverage), 0 stars, updated 2026-09-14",
+ "found_by": "find_collections.py"
+}

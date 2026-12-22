@@ -1,0 +1,13 @@
+{
+ "repo": "afjabarin/ALGO_BOT_FREQTRADE",
+ "commit": "e4d34506ba5d02f5939c35d3f497175d44effb14",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "7 strategies the Lab didn't have (6 spot, 1 leverage), 0 stars, updated 2026-08-10",
+ "found_by": "find_collections.py"
+}

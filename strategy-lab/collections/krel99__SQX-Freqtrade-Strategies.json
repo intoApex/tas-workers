@@ -1,0 +1,13 @@
+{
+ "repo": "krel99/SQX-Freqtrade-Strategies",
+ "commit": "b4fd159c1a9227b723b9698f4e20809bf0969a72",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "64 strategies the Lab didn't have (20 spot, 44 leverage), 1 stars, updated 2026-08-05",
+ "found_by": "find_collections.py"
+}

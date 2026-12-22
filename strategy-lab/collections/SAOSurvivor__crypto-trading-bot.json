@@ -1,0 +1,13 @@
+{
+ "repo": "SAOSurvivor/crypto-trading-bot",
+ "commit": "d5ec2daab2f9e646097f5016265a741c9fc44bef",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "5 strategies the Lab didn't have (5 spot, 0 leverage), 1 stars, updated 2026-02-21",
+ "found_by": "find_collections.py"
+}

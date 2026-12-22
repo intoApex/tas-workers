@@ -1,0 +1,13 @@
+{
+ "repo": "LuaySakr/TradingBot_Freqtrade",
+ "commit": "0ace4cb52cce97af93198ab3e8654d990512bbf4",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "4 strategies the Lab didn't have (4 spot, 0 leverage), 1 stars, updated 2021-04-20",
+ "found_by": "find_collections.py"
+}

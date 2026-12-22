@@ -1,0 +1,13 @@
+{
+ "repo": "realm520/FreqBot",
+ "commit": "e02a2ee08aa3b939973dd4ae15f21ff2dbb2e9de",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-23",
+ "why": "8 strategies the Lab didn't have (7 spot, 1 leverage), 3 stars, updated 2025-10-03",
+ "found_by": "find_collections.py"
+}

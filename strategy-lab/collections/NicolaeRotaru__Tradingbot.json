@@ -1,0 +1,13 @@
+{
+ "repo": "NicolaeRotaru/Tradingbot",
+ "commit": "67ee37df9a9a6f53fca21b5598b34bb5003e4d68",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "3 strategies the Lab didn't have (0 spot, 3 leverage), 0 stars, updated 2026-12-22",
+ "found_by": "find_collections.py"
+}

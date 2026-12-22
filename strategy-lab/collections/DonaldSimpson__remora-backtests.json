@@ -1,0 +1,13 @@
+{
+ "repo": "DonaldSimpson/remora-backtests",
+ "commit": "c6760568e3fae9b469a550ae69cf4e021238366f",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-23",
+ "why": "4 strategies the Lab didn't have (4 spot, 0 leverage), 5 stars, updated 2026-11-18",
+ "found_by": "find_collections.py"
+}
