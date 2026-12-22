@@ -99,7 +99,7 @@ warm-up, so a replay that starts later sees the same signals):
   fixed, with the wallet at that midnight, in the Lab's data folder (`checkpoints/<bot>.json`).
 - **The next replay** starts at the cut with that wallet, and its trades are joined to the fixed ones
   (`live.fixed_through` says up to which day). A cut is dropped, and the bot replayed from its first day once, if its code,
-  its replay method, Freqtrade's version or its first day changed.
+  its replay method, its warm-up, Freqtrade's version or its first day changed.
 - **The proof.** `LAB_FT=<python with freqtrade> python3 tests/test_lab_fixed_past.py` replays a test strategy on made-up
   candles from its first day and from a cut, candle by candle and minute by minute: the same trades, the same wallet, the
   same holding of the coins and the same published numbers.
@@ -108,6 +108,32 @@ warm-up, so a replay that starts later sees the same signals):
   why). They still count in the luck adjustment (their curve, flat since they froze).
 
 Test: `python3 tests/test_lab_fixed_past.py` (rules, no Freqtrade).
+
+## Warm-up as a live bot has it (since 2026-12-22)
+
+Two mistakes, both ours:
+
+- **The verdict came from the wrong column.** Freqtrade prints its warm-up table smallest number first (199, then the
+  strategy's own number, then 499) and the Lab read the first column. A strategy that asks for 400 candles was judged at
+  199. Of the 72 bots that failed on Dec 21, 16 ask for 210 to 1,500. The verdict now comes from the column marked "(from
+  strategy)", and every failed check is run once more.
+- **The replay started colder than a real bot does.** Freqtrade asks Binance for 1,000 candles at a time (499 on futures)
+  and keeps them all, so a live bot starts with at least 999 closed candles (498) whatever its file asks for. The replay gave
+  it only what the file asks for, often 20 or 30.
+
+Now a record starts with what a live bot would have (`live_warmup()`), through a config file, never by editing the strategy:
+
+- every new bot, from its first forward day, and every bot that starts a new record after being parked;
+- a bot that fails the check at its own number, or that asks for no warm-up at all on 1h, 4h or 1d candles. Its record is
+  replayed from the same first day, on the same code and candles, and it is checked again with the longer warm-up. If it still
+  fails, that is its verdict: its indicators never settle.
+
+A bot that passes at its own number keeps its record as it is. Frozen records and the AI league are not touched. Each record
+that changed says so in the open data: `warmup` holds what the file asks for (`declared`), what it was given (`used`), since
+when, why, and what the record said `before`. With fewer candles on disk than that (daily bots have about 900), it gets what
+there is, so a record never loses its first days.
+
+Test: `python3 tests/test_lab_warmup.py`.
 
 ## Live paper copies on Hyperliquid, and when a bot may be copied (since 2026-12-20)
 
