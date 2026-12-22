@@ -1879,6 +1879,18 @@ def frozen_stats(n, today):
     sd0 = statistics.pstdev(r); z = [(x - mu) / sd0 for x in r]
     return {"sr": mu / sd, "skew": sum(x ** 3 for x in z) / len(z), "kurt": sum(x ** 4 for x in z) / len(z), "days": len(r), "r": r}, c
 
+def saved_shape(n, out, c):
+    """What a record that is no longer replayed is made of, from its saved trades and curve: records that stopped before these
+    numbers existed get them too (2026-12-23). Changes nothing if they are there already or the files aren't."""
+    lv = out.get("live") or {}
+    if not lv or "best_week_usd" in (lv.get("shape") or {}): return
+    try:
+        s = json.load(open(os.path.join(PUB, "trades", re.sub(r"[^A-Za-z0-9_.-]", "_", n) + ".json")))
+        if not s.get("trades") or not s.get("end") or len(s["trades"]) != lv.get("trades"): return  # not this record's trades
+        end = dt.datetime.fromisoformat(s["end"]).replace(tzinfo=dt.timezone.utc)
+        out["live"] = dict(lv, shape=dict(realism.record_shape(s["trades"], end.timestamp() * 1000), median_day_usd=realism.median_day(c)))
+    except Exception as e: log("record shape not worked out for", n, repr(e)[:160])
+
 def finish_realism(results, dstats, phases):
     """After every strategy has run: the luck adjustment across all of them, then each one's stage."""
     try: dsr, sr0, tried, how = realism.deflated_sharpe(dstats)
@@ -2096,6 +2108,7 @@ def run_once():
                     with lock:
                         if st: dstats[n] = st
                         if c and n not in hidden: curves.append(c)
+                    if n not in hidden: saved_shape(n, out, c)
                 log("result", n, "parked", pk.get("on"), "retest", pk.get("retest_on"))
                 return out
             bdir = slots.get(); running(n, True); t1 = time.time(); pre = meta.pop("pretest", None); meta.pop("retest_tries", None)
@@ -2144,6 +2157,7 @@ def run_once():
             with lock:
                 if st: dstats[n] = st
                 if c and n not in hidden: curves.append(c)
+            if n not in hidden: saved_shape(n, out, c)
             log("result", n, "frozen", fz.get("on"))
             return out
         if fz: meta.pop("frozen", None)  # no published record to keep: run it again
@@ -2247,6 +2261,7 @@ def run_once():
                     r["realism"] = realism_of(n, raw, meta, costs, ticks, candles, pairs, dstats, today, kept)
                     try:
                         c = curve_of(n, raw, kept.get("adj"), candles, pairs, r.get("code_sha256"), today)
+                        if live.get("shape"): live["shape"]["median_day_usd"] = realism.median_day(c)
                         with lock:
                             if n in hidden: sealed_curves[n] = {"daily": c.get("daily"), "last": c.get("last")}
                             else: curves.append(c)
