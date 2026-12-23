@@ -1,0 +1,21 @@
+{
+ "id": "TASPullbackRiderShortRsi3x4h",
+ "title": "Pullback Rider Short: RSI(3) back down through 85 in a downtrend, 4h, short only (LegendOnPrime)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "repo",
+  "url": "https://github.com/LegendOnPrime/crypto-algo",
+  "author": "LegendOnPrime",
+  "note": "Pine strategy pullback_rider_short.pine (MIT); failed the author's prop-firm evaluation bar."
+ },
+ "rules": "Regime: close below EMA 200 and EMA 50 below EMA 200. Entry: short when RSI(3) crosses back down through 85. Exit: RSI(3) below 30, or close below EMA 21 - 0.5 ATR, or after 15 candles. Stop: 2 ATR above the signal close.",
+ "assumptions": [
+  "The Lab's 20 coins and equal stakes at 1x instead of 1% risk sizing and the prop-firm kill rules",
+  "Stop measured from the signal candle's close"
+ ],
+ "why": "The leverage board has few short-only rules; this fades rallies inside downtrends.",
+ "timeframe": "4h",
+ "board": "futures",
+ "family": "mean_reversion",
+ "expected_trades_30d": 30
+}

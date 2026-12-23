@@ -1,0 +1,22 @@
+{
+ "id": "TASDonchianCloseTrail4h",
+ "title": "Donchian 20/10 close breakout above the 200 EMA, 8% close trail, 4h (Ousnik-Pradhan)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "repo",
+  "url": "https://github.com/Ousnik-Pradhan/btc-donchian-breakout-strategy",
+  "author": "Ousnik-Pradhan",
+  "note": "Reports 313% on BTC 4h from 2020 to Nov 2026, 22.6% worst drop, 262 trades (their own sandbox run)."
+ },
+ "rules": "Buy when the close beats the highest close of the previous 20 candles and is above the 200 EMA. Sell when the close is the lowest of the last 10 candles, or 8% below the highest close since entry.",
+ "assumptions": [
+  "The Lab's 20 coins and equal stakes instead of 1% ATR risk sizing",
+  "The 15% equity circuit breaker left out",
+  "Fills at the next candle's open"
+ ],
+ "why": "A plain trend breakout on 4h closes; the Lab's Turtle bot is daily 55/20 on highs and lows.",
+ "timeframe": "4h",
+ "board": "spot",
+ "family": "breakout",
+ "expected_trades_30d": 50
+}

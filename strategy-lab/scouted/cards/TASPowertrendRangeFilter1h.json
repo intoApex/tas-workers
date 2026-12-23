@@ -1,0 +1,23 @@
+{
+ "id": "TASPowertrendRangeFilter1h",
+ "title": "Powertrend volume range filter breakout, 2R, hourly (alexkrg44 after wbburgin)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "repo",
+  "url": "https://github.com/alexkrg44/powertrend-strategy",
+  "author": "alexkrg44 (Karageorgos1), after wbburgin",
+  "note": "Pine v6 rewrite of 'Powertrend - Volume Range Filter' (MPL 2.0)."
+ },
+ "rules": "Range filter on the close that may rise only on higher volume and fall only on lower volume; bands at plus and minus 3x the smoothed range (200). Buy a close crossing above the upper band while the filter rises. Sell a close crossing below the lower band while it falls, at 2R, or at the stop on the lower band.",
+ "assumptions": [
+  "Script defaults: length 200, all entry filters off, 2R target",
+  "Stop at the lower band turned on (off by default, recommended by the author for live trading)",
+  "Hourly candles",
+  "The Lab's 20 coins and equal stakes"
+ ],
+ "why": "A volume-gated trend filter the Lab has no version of.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 40
+}

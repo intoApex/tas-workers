@@ -1,0 +1,24 @@
+{
+ "id": "TASEmaPullbackNineTwentyLS15m",
+ "title": "9/20 EMA pullback with a swing stop and a 3R target, long and short (Pushkar Raj Thakur)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "youtube",
+  "url": "https://traderssecondbrain.com/strategies/9-20-ema-pullback-crypto",
+  "author": "Pushkar Raj Thakur",
+  "note": "YouTube strategy restated by Traders Second Brain. Ahsen picked it on 2026-12-23 with the missing settings filled by us."
+ },
+ "rules": "Trend: 9 EMA above 20 EMA and close above the 20 EMA (mirror for shorts). Pullback candle: low reaches the 9 EMA, close holds the 20 EMA. Entry: next candle closes green above the 9 EMA. Stop: lowest low of the last 5 candles. Target: 3R.",
+ "assumptions": [
+  "Ours: pullback = low touches the 9 EMA with the close at or above the 20 EMA",
+  "Ours: trigger = the next candle closing green above the 9 EMA",
+  "Ours: swing low = lowest low of the last 5 candles",
+  "Ours: 15-minute candles",
+  "1x leverage with the Lab's sizing"
+ ],
+ "why": "A common YouTube trend-pullback rule with a wide 3R target; the Lab has EMA crosses but not this pullback entry.",
+ "timeframe": "15m",
+ "board": "futures",
+ "family": "trend",
+ "expected_trades_30d": 300
+}

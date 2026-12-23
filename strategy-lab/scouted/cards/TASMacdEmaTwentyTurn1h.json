@@ -1,0 +1,24 @@
+{
+ "id": "TASMacdEmaTwentyTurn1h",
+ "title": "MACD cross with a close over the 20 EMA, hourly, long only (GeekOnDaily)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "youtube",
+  "url": "https://traderssecondbrain.com/strategies/macd-20-ema-bitcoin-trend-reversal",
+  "author": "GeekOnDaily",
+  "note": "YouTube trend-reversal rule restated by Traders Second Brain. Ahsen picked it on 2026-12-23 with the missing settings filled by us."
+ },
+ "rules": "Buy when the MACD line crosses above its signal line on a candle that closes above the 20 EMA. Sell on the opposite MACD cross or a close below the 20 EMA. Stop 2 ATR below the signal close.",
+ "assumptions": [
+  "Ours: MACD 12/26/9",
+  "Ours: hourly candles",
+  "Ours: exit on the opposite MACD cross or a close below the 20 EMA",
+  "Ours: stop 2 ATR (14) below the signal candle's close",
+  "Long only on spot, the Lab's 20 coins"
+ ],
+ "why": "A MACD cross filtered by the 20 EMA; the Lab runs plain MACD crosses but not this confirmed version.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "momentum",
+ "expected_trades_30d": 250
+}

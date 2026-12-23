@@ -1,0 +1,22 @@
+{
+ "id": "TASMtfMacdTwentyCoins1h",
+ "title": "Two-timeframe MACD on 20 coins: hourly cross in a daily MACD uptrend, out at the first red hour (Quantpedia)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "blog",
+  "url": "https://quantpedia.com/?p=43320",
+  "author": "David Mesíček (Quantpedia)",
+  "note": "Sharpe about 1.07 on Bitcoin for the version with the first-red-hour exit. Ahsen picked the 20-coin test on 2026-12-23."
+ },
+ "rules": "Buy when the hourly MACD (12/26/9) crosses above its signal line while the last closed daily candle's MACD is above its signal line. Sell at the first hourly candle that closes below its open.",
+ "assumptions": [
+  "The Lab's 20 coins, 5 open trades with equal stakes (the article: Bitcoin, whole wallet)",
+  "MACD 12/26/9 on both timeframes",
+  "No stop other than the first red hour"
+ ],
+ "why": "The Bitcoin-only version already runs (TASMtfMacd1h); this tests whether the rule carries over to the other coins.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 400
+}

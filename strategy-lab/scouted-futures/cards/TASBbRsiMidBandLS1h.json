@@ -1,0 +1,24 @@
+{
+ "id": "TASBbRsiMidBandLS1h",
+ "title": "Bollinger middle-band cross after RSI oversold or overbought, 1.5R, long and short (Trading Rush)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "youtube",
+  "url": "https://tradingrush.net/bollinger-bands-rsi-trading-strategy-tested-100-times-will-this-make-profit-for-you/",
+  "author": "Trading Rush",
+  "note": "A 100-trade manual test. Ahsen picked it on 2026-12-23 with the missing settings filled by us."
+ },
+ "rules": "RSI below 30 within the last 10 candles, then a close back above the Bollinger middle band: long, stop at the lower band, target 1.5R. Mirror for shorts with RSI above 70 and the upper band.",
+ "assumptions": [
+  "Ours: Bollinger 20 and 2",
+  "Ours: RSI 14 with 30 and 70",
+  "Ours: 'soon after' = within 10 candles",
+  "Ours: hourly candles",
+  "1x leverage with the Lab's sizing"
+ ],
+ "why": "Mean reversion that waits for the middle band to be reclaimed instead of buying the band touch.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "mean_reversion",
+ "expected_trades_30d": 250
+}

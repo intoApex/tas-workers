@@ -1,0 +1,21 @@
+{
+ "id": "TASSqueezeBreakoutRider4h",
+ "title": "Volatility Breakout Rider: 20-candle high break in a squeeze, 4h (LegendOnPrime)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "repo",
+  "url": "https://github.com/LegendOnPrime/crypto-algo",
+  "author": "LegendOnPrime",
+  "note": "Pine strategy vol_breakout.pine (MIT); failed the author's evaluation bar on drawdown."
+ },
+ "rules": "Buy when the close breaks the highest high of the previous 20 candles while ATR(14) is below its 50-candle average. Sell on a close below the lowest low of the previous 10 candles. Stop 2.5 ATR below the signal close.",
+ "assumptions": [
+  "The Lab's 20 coins and equal stakes instead of 1% risk sizing and the prop-firm kill rules",
+  "Stop measured from the signal candle's close"
+ ],
+ "why": "A breakout that only fires out of quiet markets; the Lab's Donchian bots have no squeeze filter.",
+ "timeframe": "4h",
+ "board": "spot",
+ "family": "breakout",
+ "expected_trades_30d": 30
+}

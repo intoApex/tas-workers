@@ -1,0 +1,21 @@
+{
+ "id": "TASPullbackRiderRsi3x4h",
+ "title": "Pullback Rider: RSI(3) back up through 15 in an uptrend, 4h (LegendOnPrime)",
+ "found": "2026-12-23",
+ "source": {
+  "kind": "repo",
+  "url": "https://github.com/LegendOnPrime/crypto-algo",
+  "author": "LegendOnPrime",
+  "note": "Pine strategy pullback_rider.pine (MIT); the author reports it lost money on BTC 4h."
+ },
+ "rules": "Regime: close above EMA 200 and EMA 50 above EMA 200. Entry: RSI(3) crosses back up through 15. Exit: RSI(3) above 70, or close above EMA 21 + 0.5 ATR, or after 15 candles. Stop: 2 ATR below the signal close.",
+ "assumptions": [
+  "The Lab's 20 coins and equal stakes instead of 1% risk sizing and the prop-firm kill rules",
+  "Stop measured from the signal candle's close"
+ ],
+ "why": "A short-term dip buy inside an uptrend on 4-hour candles; the author's own test lost, which is worth checking on 20 coins.",
+ "timeframe": "4h",
+ "board": "spot",
+ "family": "mean_reversion",
+ "expected_trades_30d": 40
+}
