@@ -117,4 +117,23 @@ check("an undecided check keeps Freqtrade's reason", got is None
       and lab.LA_DETAIL.get("has_bias") == "not decided: 9 trades in the test window, the check needs 10", lab.LA_DETAIL)
 lab.sh = _sh
 
+# the first full result after the last day is the season's result for good (2026-12-23)
+D = lab.dt.date; runs = []
+keep = {k: getattr(lab, k) for k in ("league_seasons", "backtest", "league_outcome", "league_counts", "save_json")}
+lab.league_seasons = lambda: [{"season": "s", "title": "S", "days": 30, "bots": [{"class": "A"}, {"class": "B"}, {"class": "C"}]}]
+lab.save_json = lambda *a, **k: None; lab.league_counts = lambda raw, at=None: {}
+worth = {"A": 900.0, "B": 800.0}; broken = set()
+def _bt(cls, start, **k): runs.append((cls, k.get("end"))); return {"status": "timeout", "error": "x"} if cls in broken else {"status": "ok", "_raw": cls, "trades": 3}
+lab.backtest = _bt; lab.league_outcome = lambda raw, cap: {"value": worth[raw], "worst_drop": 0.1}
+lreg = {"league": {"s": {"start": "2026-11-23", "bots": {"A": {"lookahead_bias": False}, "B": {"lookahead_bias": False}, "C": {"status": "did_not_run", "reason": "never loaded"}}}}}
+day = lambda d: lab.run_league(lreg, ["A", "B"], [], D(2026, 12, d))["s"]
+check("the last day itself is not final yet", day(23)["final"] is False and "final_table" not in lreg["league"]["s"])
+broken.add("B"); t = day(24)
+check("a day on which a bot didn't finish doesn't fix the result", t["final"] is True and "final_table" not in lreg["league"]["s"], t)
+broken.clear(); t = day(25)
+check("the first full result after the end is kept, with its day", t["final_on"] == "2026-12-25" and [b["value"] for b in t["bots"][:2]] == [900.0, 800.0] and lreg["league"]["s"]["final_table"] == t, t)
+worth["A"] = 1.0; n = len(runs)
+check("after that nothing is replayed and nothing can move", day(28) == t and len(runs) == n)
+for k, v in keep.items(): setattr(lab, k, v)
+
 print("FAILURES:", 0 if ok else "see above"); sys.exit(0 if ok else 1)
