@@ -1,0 +1,28 @@
+{
+ "id": "ice-reopen-fade-brent",
+ "title": "Brent crude: fade the perp's last half hour into the ICE reopen",
+ "added": "2026-12-23",
+ "status": "screening",
+ "source": {
+  "kind": "variant",
+  "of": "cme-reopen-fade-natgas",
+  "url": "",
+  "author": "",
+  "note": "Same mechanism as the natural gas card on the Brent perp, timed to ICE's own reopen (01:00 London) rather than CME's; its own card so the count of tries stays honest. The screener already knows this trigger time."
+ },
+ "mechanism": "ICE Brent futures close every evening and reopen at 01:00 London, while Hyperliquid's xyz:BRENTOIL keeps trading on its own order flow in between. At the reopen the oracle snaps back to ICE's first prices, so a drift the perp made on thin overnight flow tends to be given back in the first minutes. Brent reopens on a different clock from WTI (whose card looked dead on a first look), so it is a separate test, not a repeat.",
+ "who_loses": "Traders who chase the perp's overnight move while ICE is shut and are caught by the snap back to the reference price.",
+ "venue": "hyperliquid",
+ "market": "xyz:BRENTOIL",
+ "trigger": {
+  "type": "clock",
+  "times": "ice_brent_reopen",
+  "lookback_min": 30,
+  "min_move_pct": 0.1,
+  "side": "fade",
+  "hold_min": 5
+ },
+ "cost_pct_round_trip": 0.1,
+ "kill": "After 30 reopens: gross edge under the 0.1% round-trip cost, or the same rule at other hours of the same days does as well.",
+ "next": "Screens automatically on the recorder's candles (Brent pinned since Dec 17). If it passes, check fills at 01:00 London from the order books before a bot; the recorder's 10-second books are timed to the CME reopen, not ICE's."
+}

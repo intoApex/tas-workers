@@ -1,0 +1,32 @@
+{
+ "id": "deribit-friday-expiry-fade-btc",
+ "title": "BTC: fade the 07:30-08:00 move into Friday's Deribit option expiry",
+ "added": "2026-12-23",
+ "status": "screening",
+ "source": {
+  "kind": "venue_docs",
+  "url": "https://www.athenum.xyz/blog/bitcoin-futures-settlement-price-window/",
+  "author": "Athenum Analytics",
+  "note": "Oct 2026 article on settlement windows: Deribit settles at 08:00 UTC on a 30-minute average of its index, Binance delivery on a 30-minute per-second average. Weekly options expire every Friday at 08:00 UTC; the card tests the general effect, not a claim from the article."
+ },
+ "mechanism": "Deribit's weekly bitcoin options, the largest set of crypto options, settle every Friday at 08:00 UTC on the average of its index over the last 30 minutes. Option holders and dealers who hedge them trade in that window to steer or hedge the settlement, and once the options are settled those hedges are no longer needed and are taken off. A move made in the window should therefore partly reverse in the hour after.",
+ "who_loses": "Traders who push the price into the settlement window and then have to unwind, and anyone who chases that move.",
+ "venue": "binance_futures",
+ "market": "BTC/USDT:USDT",
+ "trigger": {
+  "type": "clock",
+  "times": [
+   "08:00"
+  ],
+  "days": [
+   4
+  ],
+  "lookback_min": 30,
+  "min_move_pct": 0.15,
+  "side": "fade",
+  "hold_min": 60
+ },
+ "cost_pct_round_trip": 0.08,
+ "kill": "After 40 Fridays with a move of 0.15% or more: gross edge under the 0.08% cost, or the same rule at other hours of Fridays does as well. 08:00 is also a Binance funding time, so a pass must be checked against 08:00 on other weekdays.",
+ "next": "If it passes, compare the last Friday of each month and quarter (bigger expiries) with ordinary Fridays; the mechanism predicts a bigger effect there."
+}

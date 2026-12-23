@@ -1,0 +1,30 @@
+{
+ "id": "funding-snapshot-fade-btc",
+ "title": "BTC perp: fade the last hour into Binance's 00:00 and 16:00 funding snapshots",
+ "added": "2026-12-23",
+ "status": "screening",
+ "source": {
+  "kind": "brainstorm",
+  "url": "",
+  "author": "",
+  "note": "From Binance's funding rules (funding paid every 8 hours, at 00:00, 08:00 and 16:00 UTC, to whoever holds a position at that moment). 08:00 is left out because the Friday expiry card uses it."
+ },
+ "mechanism": "Binance USDT perps pay funding only to positions open at the snapshot, so traders on the paying side (usually longs) close just before it and reopen just after, and basis traders time their legs around it. That pushes the price against the paying side in the last hour and lets it come back once the snapshot is past. The rule is fixed by the venue and the crowd that dodges funding is large, so the pressure should recur.",
+ "who_loses": "Traders who close or open at market around the snapshot to dodge or collect one funding payment, and pay the move.",
+ "venue": "binance_futures",
+ "market": "BTC/USDT:USDT",
+ "trigger": {
+  "type": "clock",
+  "times": [
+   "00:00",
+   "16:00"
+  ],
+  "lookback_min": 60,
+  "min_move_pct": 0.2,
+  "side": "fade",
+  "hold_min": 30
+ },
+ "cost_pct_round_trip": 0.08,
+ "kill": "After 60 snapshots with a move of 0.2% or more: gross edge under the 0.08% cost, or the same rule at other hours does as well. 00:00 is also the daily candle close, so if 00:00 alone carries the effect it may not be funding at all.",
+ "next": "If it passes, split by the sign and size of the funding rate at each snapshot (the Lab's futures data has funding rates): the mechanism predicts a bigger effect when funding is large."
+}

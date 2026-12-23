@@ -1,0 +1,30 @@
+{
+ "id": "weekend-underreaction-follow-silver",
+ "title": "Silver: follow the perp's weekend move after the Sunday CME reopen",
+ "added": "2026-12-23",
+ "status": "screening",
+ "source": {
+  "kind": "venue_docs",
+  "url": "https://www.altcoinbuzz.io/hyperliquid-s-139m-silver-perp-prices-off-its-own-book-at-weekends",
+  "author": "Shitij Gupta (Altcoin Buzz)",
+  "note": "Dec 1, 2026 write-up of trade.xyz's silver oracle rules: while CME is shut the oracle is an EWMA anchored to the last CME price, moves at most 50 bps per update, and discovery bounds cap how far it can go. Crypto.com Research (May 2026, https://crypto.com/en/research/rwa-perps-find-predictive-edge-apr-2026) reported the Sunday perp price called the direction of the Monday open for silver on 11 of 13 weekends, frictionless and on a short sample. This card is the opposite bet to the natural gas card: under-reaction, not over-reaction."
+ },
+ "mechanism": "Over the weekend xyz:SILVER's oracle is anchored to Friday's CME price, can move only a capped amount per update and is held inside discovery bounds, so after real weekend news the perp moves only part of the way. When CME reopens on Sunday at 18:00 New York the oracle switches to CME's live price and the perp should finish the move it started, so a large weekend move should be followed, not faded. The effect should persist as long as the venue keeps the cap and the bounds, which exist to stop manipulation.",
+ "who_loses": "Traders who fade the weekend move on the belief that the perp has drifted on thin flow, and shorts or longs whose stops sit inside the bounds and get hit at the reopen.",
+ "venue": "hyperliquid",
+ "market": "xyz:SILVER",
+ "trigger": {
+  "type": "clock",
+  "times": "cme_reopen",
+  "days": [
+   6
+  ],
+  "lookback_min": 2940,
+  "min_move_pct": 1.0,
+  "side": "follow",
+  "hold_min": 60
+ },
+ "cost_pct_round_trip": 0.1,
+ "kill": "After 20 Sunday reopens with a weekend move of 1% or more: gross edge under the 0.1% cost, or the same rule at other hours of Sundays does as well. Dead too if the reopen books show the first hour can't be filled near the last price.",
+ "next": "Needs xyz:SILVER recorded: pinned in hlrec/recorder.py in this PR (it may already be among the 15 most-traded xyz markets). One event a week, so about 20 weeks before a verdict; a first look on Hyperliquid's own 1-hour candles over past weekends would come sooner. The lookback (2,940 minutes) reaches back to the Friday CME close."
+}
