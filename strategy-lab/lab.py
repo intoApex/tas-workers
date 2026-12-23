@@ -1562,6 +1562,8 @@ def run_league(reg, names, runnable, today):
     for m in league_seasons():
         season = m["season"]; st = reg["league"][season]; days_total = int(m.get("days", 30))
         start = dt.date.fromisoformat(st["start"]); end = start + dt.timedelta(days=days_total); day = (today - start).days
+        if st.get("final_table"):  # over: the result stays as it was worked out, and its bots are not replayed any more (2026-12-23)
+            out[season] = st["final_table"]; continue
         rows = []
         for b in m.get("bots", []):
             cls = b["class"]; meta = st["bots"][cls]
@@ -1621,6 +1623,11 @@ def run_league(reg, names, runnable, today):
         out[season] = {"season": season, "title": m.get("title"), "start": str(start), "end": str(end),
                        "day": max(0, min(day, days_total)), "days": days_total, "final": today >= end + dt.timedelta(days=1),
                        "leverage_cap": m.get("leverage_cap", 3.0), "retire_drawdown": m.get("retire_drawdown", 0.30), "bots": rows}
+        # The first full result after the last day is the season's result for good. Until 2026-12-23 every bot would have been replayed
+        # each day for ever, so a corrected candle could have moved a finished season. A day on which a bot didn't run doesn't count.
+        if out[season]["final"] and rows and not any(r["status"] == "waiting" or (r["status"] == "did_not_run" and st["bots"][r["class"]].get("status") != "did_not_run"
+                                                                                  and not st["bots"][r["class"]].get("retired_lab")) for r in rows):
+            st["final_table"] = dict(out[season], final_on=str(today)); out[season] = st["final_table"]; save_json(REG, reg)
     return out
 
 LOOKAHEAD_BETWEEN = os.environ.get("LAB_LOOKAHEAD_BETWEEN", "1") == "1"
