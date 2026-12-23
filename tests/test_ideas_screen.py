@@ -24,6 +24,12 @@ check("in summer the CME reopen is at 22:00 UTC", U(2027, 7, 4, 22) in scr.trigg
 check("ICE Brent reopens at 01:00 London, Monday to Friday", scr.trigger_times("ice_brent_reopen", U(2026, 12, 21), U(2026, 12, 21, 12)) == [U(2026, 12, 21, 1)]
       and scr.trigger_times("ice_brent_reopen", U(2027, 7, 5), U(2027, 7, 5, 12)) == [U(2027, 7, 5, 0)])
 check("a list of UTC times works too", scr.trigger_times(["08:00", "16:00"], U(2026, 12, 21), U(2026, 12, 21, 23, 59)) == [U(2026, 12, 21, 8), U(2026, 12, 21, 16)])
+check("the NYSE close is 16:00 New York on weekdays: 21:00 UTC in winter, 20:00 in summer, none at weekends",
+      scr.trigger_times("nyse_close", U(2026, 12, 18), U(2026, 12, 21, 23, 59)) == [U(2026, 12, 18, 21), U(2026, 12, 21, 21)]
+      and scr.trigger_times("nyse_close", U(2027, 7, 6), U(2027, 7, 6, 23)) == [U(2027, 7, 6, 20)])
+check("days keeps only those UTC weekdays: Fridays at 08:00, or only the Sunday CME reopen",
+      scr.trigger_times(["08:00"], U(2026, 12, 14), U(2026, 12, 27), days=[4]) == [U(2026, 12, 18, 8), U(2026, 12, 25, 8)]
+      and scr.trigger_times("cme_reopen", U(2026, 12, 18), U(2026, 12, 23), days=[6]) == [U(2026, 12, 20, 23)])
 pl = scr.placebo_times(ts, U(2026, 12, 20), U(2026, 12, 23))
 check("the placebo is the same minute of other hours, on the triggers' weekdays, at least an hour from any trigger",
       pl and all(t % 3600_000 == ts[0] % 3600_000 for t in pl) and all(min(abs(t - x) for x in ts) >= 3600_000 for t in pl)

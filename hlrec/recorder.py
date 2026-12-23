@@ -15,9 +15,10 @@ these markets has to be kept as it happens. This keeps it, so the lab can replay
     same rows as the lab's Binance samples (strategy-lab/realism.py), for a cost model on Hyperliquid.
 
   - CME reopens (2026-12-17): the builder markets that track CME futures still closing each day (natural gas, WTI, Brent,
-    copper: PINNED) are always kept, whatever their volume, and around each CME reopen (18:00 New York, Sunday to
-    Thursday) their books are sampled every REOPEN_EVERY seconds into reopen-books-<day>.jsonl, so the lab can price a
-    trade at the reopen from the real book. First strategy idea it serves: the weekend and daily reopen of natural gas.
+    copper; silver from 2026-12-23, for the weekend under-reaction idea: PINNED) are always kept, whatever their volume,
+    and around each CME reopen (18:00 New York, Sunday to Thursday) their books are sampled every REOPEN_EVERY seconds
+    into reopen-books-<day>.jsonl, so the lab can price a trade at the reopen from the real book.
+    First strategy idea it serves: the weekend and daily reopen of natural gas.
 
 No keys, public endpoints only. Raw data stays on the server; /public/hl-recorder/status.json says what is kept.
 Tests, no network: python3 tests/test_hl_recorder.py
@@ -36,7 +37,7 @@ STOCK_TOP = int(os.environ.get("HL_STOCK_TOP", "15"))
 TFS = ["1m", "5m", "15m", "1h", "4h", "1d"]
 DOWNLOAD_EVERY = 12 * 3600   # 1-minute candles reach back about 3.5 days on Hyperliquid: twice a day leaves no holes
 SAMPLE_EVERY = 900
-PINNED = [c for c in os.environ.get("HL_PINNED", "xyz:NATGAS,xyz:CL,xyz:BRENTOIL,xyz:COPPER").split(",") if c]
+PINNED = [c for c in os.environ.get("HL_PINNED", "xyz:NATGAS,xyz:CL,xyz:BRENTOIL,xyz:COPPER,xyz:SILVER").split(",") if c]
 REOPEN_EVERY = int(os.environ.get("HL_REOPEN_EVERY", "10"))   # seconds between book samples around a CME reopen
 REOPEN_BEFORE, REOPEN_AFTER = 10 * 60, 10 * 60                # the window: 10 minutes either side of the reopen
 UA = {"User-Agent": "tradingagentstack.com hl recorder (+https://tradingagentstack.com/methodology/)", "Content-Type": "application/json"}

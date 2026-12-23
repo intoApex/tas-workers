@@ -1,0 +1,27 @@
+{
+ "id": "etf-fixing-fade-btc",
+ "title": "BTC: fade the move into the 16:00 New York close that prices the spot ETFs",
+ "added": "2026-12-23",
+ "status": "screening",
+ "source": {
+  "kind": "brainstorm",
+  "url": "",
+  "author": "",
+  "note": "US spot bitcoin ETFs strike their net asset value at 16:00 New York on a benchmark computed over the hour before; creations and redemptions are priced there. Idea from the rule; not taken from a post."
+ },
+ "mechanism": "Market makers who create or redeem US spot bitcoin ETF shares are priced at the 16:00 New York benchmark, so they buy or sell bitcoin through the hour before the close to match it, on days with large ETF flows in one direction. That flow pushes the price into 16:00 and stops at the close, so part of the move should come back in the hour after. The benchmark rule and the daily creation cycle are fixed, so the pressure should recur on weekdays.",
+ "who_loses": "Traders who read the pre-close flow as news and chase it into the close.",
+ "venue": "binance_futures",
+ "market": "BTC/USDT:USDT",
+ "trigger": {
+  "type": "clock",
+  "times": "nyse_close",
+  "lookback_min": 60,
+  "min_move_pct": 0.3,
+  "side": "fade",
+  "hold_min": 60
+ },
+ "cost_pct_round_trip": 0.08,
+ "kill": "After 60 weekday closes with a move of 0.3% or more: gross edge under the 0.08% cost, or the same rule at other hours of weekdays does as well.",
+ "next": "Uses the new nyse_close trigger time (16:00 New York, daylight saving handled) added to the screener in this PR. If it passes, split by days of large ETF flows (published daily by the issuers) against quiet days."
+}

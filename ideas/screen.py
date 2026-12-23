@@ -6,8 +6,9 @@ of a round trip, what kills it) and this screen, on market data this server alre
 
   - Clock-time ideas ("trigger.type": "clock"): at each trigger time, look at the move over the last `lookback_min`
     minutes; if it is at least `min_move_pct`, trade it ("follow") or against it ("fade") and close after `hold_min`.
-    Trigger times: "cme_reopen" (18:00 New York, Sunday to Thursday), "ice_brent_reopen" (01:00 London, Monday to Friday)
-    or a list of "HH:MM" UTC times.
+    Trigger times: "cme_reopen" (18:00 New York, Sunday to Thursday), "ice_brent_reopen" (01:00 London, Monday to Friday),
+    "nyse_close" (16:00 New York, Monday to Friday) or a list of "HH:MM" UTC times. Optional "days": the UTC weekdays to
+    keep (0 = Monday ... 6 = Sunday), e.g. [4] for Fridays only or [6] for the Sunday reopen only.
   - The comparison that matters: the same rule at the same minute of every other hour of the same weekdays (the
     placebo), at least an hour away from a trigger time. An idea passes the screen only if it beats both the round-trip
     cost and the placebo; it then gets a TAS bot and a forward test like any other.
@@ -47,8 +48,8 @@ def london_offset(day):
     return 1 if last_sunday(day.year, 3) <= day < last_sunday(day.year, 10) else 0
 
 
-def trigger_times(spec, start_ms, end_ms):
-    """Trigger times (ms) between start and end for a card's trigger.times. Pure."""
+def trigger_times(spec, start_ms, end_ms, days=None):
+    """Trigger times (ms) between start and end for a card's trigger.times, on the UTC weekdays in `days` if given. Pure."""
     out = []
     d = dt.datetime.fromtimestamp(start_ms / 1000, dt.timezone.utc).date() - dt.timedelta(days=1)
     last = dt.datetime.fromtimestamp(end_ms / 1000, dt.timezone.utc).date() + dt.timedelta(days=1)
@@ -58,13 +59,15 @@ def trigger_times(spec, start_ms, end_ms):
             cands.append(dt.datetime(d.year, d.month, d.day, 18 - ny_offset(d), tzinfo=dt.timezone.utc))
         elif spec == "ice_brent_reopen" and d.weekday() in (0, 1, 2, 3, 4):
             cands.append(dt.datetime(d.year, d.month, d.day, 1, tzinfo=dt.timezone.utc) - dt.timedelta(hours=london_offset(d)))
+        elif spec == "nyse_close" and d.weekday() in (0, 1, 2, 3, 4):
+            cands.append(dt.datetime(d.year, d.month, d.day, 16 - ny_offset(d), tzinfo=dt.timezone.utc))
         elif isinstance(spec, list):
             for hm in spec:
                 h, m = (int(x) for x in hm.split(":"))
                 cands.append(dt.datetime(d.year, d.month, d.day, h, m, tzinfo=dt.timezone.utc))
         for c in cands:
             t = int(c.timestamp() * 1000)
-            if start_ms <= t <= end_ms:
+            if start_ms <= t <= end_ms and (days is None or c.weekday() in days):
                 out.append(t)
         d += dt.timedelta(days=1)
     return sorted(out)
@@ -135,7 +138,7 @@ def screen(card, candles, start_ms, end_ms):
     tr = card["trigger"]
     look, hold, thr, side = tr["lookback_min"], tr["hold_min"], tr.get("min_move_pct", 0.0), tr["side"]
     cost = float(card.get("cost_pct_round_trip", 0.1))
-    ts = trigger_times(tr["times"], start_ms + look * MIN, end_ms - hold * MIN)
+    ts = trigger_times(tr["times"], start_ms + look * MIN, end_ms - hold * MIN, tr.get("days"))
     ps = placebo_times(ts, start_ms + look * MIN, end_ms - hold * MIN)
     test = [v for v in (event(candles, t, look, hold, thr, side) for t in ts) if v is not None]
     plc = [v for v in (event(candles, t, look, hold, thr, side) for t in ps) if v is not None]
