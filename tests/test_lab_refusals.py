@@ -128,6 +128,19 @@ check("a DCA or grid bot whose last run took over a minute is replayed candle by
 check("one whose last run was short is replayed minute by minute, with 16 times its run as the limit (at least 240 s)",
       lab.detail_plan({"file": "dca.py"}, {"seconds": 30}) == ("1m", None, min(lab.BT_TIMEOUT, 480)), lab.detail_plan({"file": "dca.py"}, {"seconds": 30}))
 check("a new DCA bot gets the lab's whole limit to try", lab.detail_plan({"file": "dca.py"}, {}) == ("1m", None, lab.BT_TIMEOUT))
+# The method doesn't flip from day to day (2026-12-24): Cluc5mDCA took 25 s candle by candle, 113 s minute by minute, 15 s ...
+def dca_run(secs, detail, status="ok", key="live"): return {"seconds": secs, key: {"status": status, "timeframe": "5m", "detail": detail}}
+check("a DCA bot whose minute-by-minute run finished stays on it, however long it took (still under the lab's limit)",
+      lab.detail_plan({"file": "dca.py"}, dca_run(113, "1m")) == ("1m", None, lab.BT_TIMEOUT), lab.detail_plan({"file": "dca.py"}, dca_run(113, "1m")))
+check("the same time candle by candle is still too slow", lab.detail_plan({"file": "dca.py"}, dca_run(113, None))[0] is None)
+check("a minute-by-minute run that did not finish does not hold it there", lab.detail_plan({"file": "dca.py"}, dca_run(113, "1m", "timeout"))[0] is None)
+check("before its first record, the 45-day backtest's method counts", lab.detail_plan({"file": "dca.py"}, dca_run(113, "1m", key="backtest"))[0] == "1m")
+check("once it has a record, an older backtest's method does not",
+      lab.detail_plan({"file": "dca.py"}, dict(dca_run(113, None), backtest={"status": "ok", "detail": "1m"}))[0] is None)
+days, pv = [], dca_run(25, None)
+for _ in range(6):
+    m = lab.detail_plan({"file": "dca.py"}, pv)[0]; days.append(m); pv = dca_run(113 if m else 15, m)
+check("six days in a row: one change of method, not one a day", days == ["1m"] * 6, days)
 check("a 1-minute strategy: candle by candle", lab.detail_plan({"file": "plain.py"}, {"live": {"timeframe": "1m"}})[:2] == (None, "it runs on 1-minute candles already"))
 check("one found too slow before stays candle by candle", lab.detail_plan({"file": "plain.py", "detail_off": "too slow"}, {})[:2] == (None, "too slow"))
 check("one that did not finish last time gets no slower run on top", lab.detail_plan({"file": "plain.py", "strikes": 1}, {})[0] is None)
