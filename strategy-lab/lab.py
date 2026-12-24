@@ -313,6 +313,9 @@ DETAIL_BUDGET_X = 6       # ... or this many times the strategy's last run, whic
 # DCA_DETAIL_MAX_SECS, with DCA_BUDGET_X times that (its callbacks run every minute: 14 times as long in the Dec 9 test);
 # a new one gets the lab's whole limit. If it doesn't finish, it falls back as any other and its record says so. When a
 # record's replay method changes, the record says when (method_changed), because its numbers are worked out again once.
+# The one-minute test is about a candle-by-candle run: a bot whose last run was already minute by minute, and finished, stays
+# on it (2026-12-24). Before, its slower minute-by-minute time sent it back, and its short candle-by-candle time returned it
+# the day after: four bots changed method, numbers and sometimes stage every day.
 DCA_DETAIL_MAX_SECS = 60
 DCA_BUDGET_X = 16
 LABELLED_EVERY = int(os.environ.get("LAB_LABELLED_EVERY", "7"))  # days between runs of the labelled 45-day backtest
@@ -1798,7 +1801,9 @@ def detail_plan(meta, prev):
     except OSError: src = ""
     secs = int(prev.get("seconds") or 0)  # a new strategy has no last run: it gets the lab's whole time limit
     if ADJUSTS.search(src):
-        if secs > DCA_DETAIL_MAX_SECS:
+        last = prev.get("live") or prev.get("backtest") or {}
+        stays = last.get("status") == "ok" and last.get("detail") == DETAIL_TF  # its last run was minute by minute, and finished
+        if secs > DCA_DETAIL_MAX_SECS and not stays:
             return None, f"it adds to its positions (a grid or DCA bot) and its last run took {secs} seconds, so minute by minute would be too slow", None
         return DETAIL_TF, None, (min(BT_TIMEOUT, max(DETAIL_MIN_BUDGET, DCA_BUDGET_X * secs)) if secs else BT_TIMEOUT)
     return DETAIL_TF, None, (min(BT_TIMEOUT, max(DETAIL_MIN_BUDGET, DETAIL_BUDGET_X * secs)) if secs else BT_TIMEOUT)
