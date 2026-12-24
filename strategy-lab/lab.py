@@ -54,7 +54,7 @@ PINNED_SKIP = ("test", "hyperopt", "futures", "lookahead", "/old/", "deprecated"
 # repo in strategy-lab/collections/ (README there): repo, commit, folders, extra, board ("spot", "futures" or "both"), added,
 # why. The daily scout adds them like scouted files. A file whose code sets can_short = True goes to the leverage board, any
 # other to spot ("both" routes each file; "spot" or "futures" takes only its own). Admitted files wait in a queue and at most
-# COLLECTION_PER_DAY start each run, oldest first, through the -15% gate like any new bot. A file whose code is the same as
+# COLLECTION_PER_DAY start each run, oldest first, through the gate (PARK_BAR) like any new bot. A file whose code is the same as
 # one already here (comments, spacing and class names aside) is not admitted: community repos copy each other a lot.
 COLLECTIONS = os.environ.get("LAB_COLLECTIONS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "collections"))
 COLLECTION_PER_DAY = int(os.environ.get("LAB_COLLECTION_PER_DAY", "60"))  # 25 until 2026-12-23
@@ -1169,7 +1169,17 @@ def freeze_reason(r):
 # Paid runs (closed: and sealed: files, and described/ files listed in described/paid.json) are never parked, nor the AI
 # league's or the prompt tool's bots (their own seasons, run elsewhere), nor the yardsticks (holding the coins, and the leverage
 # ladder). The graveyard and the lookahead freeze come first.
+# The bar follows the market (2026-12-24, owner: "this is too strict"). The numbers above were measured in weeks when the coins only
+# fell, and there a low bar for losses picks the bots that sit in cash. Tested again on every bot with a record, by its 45-day
+# backtest on the first day of each stretch (result over the stretch, median and share up):
+#   Nov 28 to Dec 21, coins -15%: above the bar -0.8%, 25% up; -15% to -25%: -12%, 8% up. The bar helps when prices fall.
+#   Nov 21 to Dec 3,  coins +8%:  above the bar  0.0%, 45% up; -15% to -25%: +1.3%, 77% up; -25% to -40%: +2.7%, 69% up.
+#   Dec 7 to Dec 21,  coins +1%:  above the bar  0.0%, 31% up; -15% to -25%: +1.2%, 52% up.
+# On Dec 24, 131 of the 237 spot bots refused for their backtest had lost less than the coins they trade (which fell 32%). So the
+# bar is PARK_BAR or what the bot's own coins did over the same days, whichever is lower, and never below PARK_FLOOR.
 PARK_BAR = float(os.environ.get("LAB_PARK_BAR", "-0.15"))
+PARK_FLOOR = float(os.environ.get("LAB_PARK_FLOOR", "-0.40"))
+RELEASE_PER_DAY = int(os.environ.get("LAB_RELEASE_PER_DAY", "60"))  # parked bots a day whose retest is brought forward because the bar moved
 PARK_AFTER_DAYS = int(os.environ.get("LAB_PARK_AFTER_DAYS", "30"))
 PARK_RETEST_DAYS = int(os.environ.get("LAB_PARK_RETEST_DAYS", "30"))
 # Too quiet to test (2026-12-22): of the 100 bots above the bar on Dec 21, 37 had made fewer than 10 trades in 45 days and 17 none
@@ -1203,17 +1213,31 @@ def too_quiet(bt):
     made = "no trade" if not n else f"only {n} trade{'s' if n != 1 else ''}"
     return f"its 45-day backtest made {made}; a bot needs {want} to start a forward record"
 
+def park_bar(market):
+    """The bar for a result made while the bot's coins moved by market (a fraction, Freqtrade's market_change): PARK_BAR, or the
+    coins' own result when that is lower, and never below PARK_FLOOR."""
+    try: m = float(market)
+    except (TypeError, ValueError): return PARK_BAR
+    return PARK_BAR if m != m else max(min(PARK_FLOOR, PARK_BAR), min(PARK_BAR, m))
+
+def bar_words(market):
+    """The bar in words, for the reason on a parked bot's page."""
+    b = park_bar(market)
+    if b >= PARK_BAR: return f"the {PARK_BAR * 100:+.0f}% bar"
+    return f"the {b * 100:+.1f}% bar" + (" (what its coins did over the same days)" if b == float(market) else f" (its coins made {float(market) * 100:+.1f}%, and the bar stops there)")
+
 def park_new(bt, today):
     """A new bot whose 45-day backtest is at or below the bar, or has too few trades to test: parked before its forward record
     starts. None otherwise."""
     pt = bt.get("profit_total")
     if bt.get("status") != "ok" or pt is None: return None
-    if float(pt) > PARK_BAR:
+    if float(pt) > park_bar(bt.get("market_change")):
         why = too_quiet(bt)
         return why and {"on": str(today), "kind": "backtest", "quiet": True, "backtest": round(float(pt), 4), "why": why,
                         "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
     return {"on": str(today), "kind": "backtest", "backtest": round(float(pt), 4),
-            "why": f"its 45-day backtest made {float(pt) * 100:+.1f}%, at or below the {PARK_BAR * 100:+.0f}% bar for starting a forward record",
+            "bar": round(park_bar(bt.get("market_change")), 4),
+            "why": f"its 45-day backtest made {float(pt) * 100:+.1f}%, at or below {bar_words(bt.get('market_change'))} for starting a forward record",
             "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
 
 def park_running(live, days, today):
@@ -1224,10 +1248,37 @@ def park_running(live, days, today):
     if live.get("trades") == 0 and days >= PARK_QUIET_DAYS:
         return {"on": str(today), "kind": "record", "quiet": True, "record": round(float(pt), 4), "record_days": days,
                 "why": f"it made no trade in {days} days", "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
-    if float(pt) > PARK_BAR: return None
-    return {"on": str(today), "kind": "record", "record": round(float(pt), 4), "record_days": days,
-            "why": f"its forward record was {float(pt) * 100:+.1f}% after {days} days, at or below the {PARK_BAR * 100:+.0f}% bar",
+    if float(pt) > park_bar(live.get("market_change")): return None
+    return {"on": str(today), "kind": "record", "record": round(float(pt), 4), "record_days": days, "bar": round(park_bar(live.get("market_change")), 4),
+            "why": f"its forward record was {float(pt) * 100:+.1f}% after {days} days, at or below {bar_words(live.get('market_change'))}",
             "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
+
+def bar_moved(reg, prev, today):
+    """Parked bots that today's bar would not have parked (2026-12-24), judged on the numbers they were parked with.
+      - a record: it goes on from its own first day, and the days it missed are replayed like any others, because it should never
+        have stopped (meta["resumed"] says when and why it had);
+      - a backtest: its retest is brought forward to tomorrow, RELEASE_PER_DAY a run, the ones furthest above their coins first.
+        A fresh backtest then decides, as for every parked bot.
+    Too-quiet bots stay parked. Returns (records resumed, retests brought forward)."""
+    resumed, near = [], []
+    for n, m in reg.get("strategies", {}).items():
+        pk = m.get("parked"); p = prev.get(n) or {}
+        if not pk or pk.get("quiet") or m.get("retired") or m.get("frozen"): continue
+        if pk.get("kind") == "record":
+            if (p.get("live") or {}).get("status") == "ok" and park_running(p["live"], int(pk.get("record_days") or PARK_AFTER_DAYS), today) is None: resumed.append(n)
+        elif dt.date.fromisoformat(pk["retest_on"]) > today + dt.timedelta(days=1):
+            bt = p.get("backtest") or {}
+            if bt.get("status") == "ok" and bt.get("profit_total") is not None and park_new(bt, today) is None:
+                near.append((float(bt.get("market_change") or 0) - float(bt["profit_total"]), n))
+    for n in resumed:
+        m = reg["strategies"][n]; pk = m.pop("parked"); m.pop("pretest", None); m.pop("retest_tries", None)
+        m["resumed"] = {"on": str(today), "parked_on": pk["on"], "why": pk.get("why")}
+    near = [n for _, n in sorted(near)][:RELEASE_PER_DAY]
+    for n in near:
+        reg["strategies"][n]["parked"] = dict(reg["strategies"][n]["parked"], retest_on=str(today + dt.timedelta(days=1)), brought_forward=str(today))
+        reg["strategies"][n]["retest_tries"] = 0
+    if resumed or near: log("the bar moved:", len(resumed), "records go on,", len(near), "parked bots retested tomorrow")
+    return resumed, near
 
 TRADE_FIELDS = ("pair", "is_short", "open_timestamp", "close_timestamp", "open_rate", "close_rate", "amount", "stake_amount",
                 "max_stake_amount", "profit_ratio", "profit_abs", "fee_open", "fee_close", "leverage", "exit_reason", "enter_tag",
@@ -2072,6 +2123,8 @@ def run_once():
     try: prev = {x["strategy"]: x for x in json.load(open(os.path.join(PUB, "results.json"))).get("results", [])}
     except Exception: prev = {}
     prev.update(private_sealed())  # runs still sealed are not in results.json (2026-12-18)
+    try: bar_moved(reg, prev, today); save_json(REG, reg)
+    except Exception as e: log("parked bots not looked at again:", repr(e)[:200])
     hidden = sealed_hidden(reg); sealed_curves = {}
     import queue, threading
     from concurrent.futures import ThreadPoolExecutor
@@ -2132,7 +2185,7 @@ def run_once():
             if bt.get("status") == "ok": meta["labelled_on"] = str(today); bt.setdefault("as_of", str(today))
             asks = bt.pop("asks_for", None)
             pt = bt.get("profit_total")
-            if bt.get("status") == "ok" and pt is not None and float(pt) > PARK_BAR and not too_quiet(bt):  # above the bar: a new forward record from today
+            if bt.get("status") == "ok" and pt is not None and park_new(bt, today) is None:  # above the bar: a new forward record from today
                 if pk.get("kind") == "record" and p.get("live"):
                     lv = p["live"]
                     meta.setdefault("earlier_records", []).append({"from": meta["added"], "to": pk["on"], "profit_total": lv.get("profit_total"),
@@ -2233,6 +2286,7 @@ def run_once():
                     log("result", n, "parked before its forward record:", bt.get("profit_total"))
                     return r
             if meta.get("unparked"): r["unparked"] = meta["unparked"]
+            if meta.get("resumed"): r["resumed"] = meta["resumed"]  # 2026-12-24: stopped under the old bar, then carried on from its own first day
             # The live, out-of-sample record that grows every day from the day the strategy was added.
             if days >= 1 and bt.get("status") == "ok":
                 code_sha = hashes.get(meta.get("file") or "")
@@ -2374,7 +2428,7 @@ def run_once():
                "warmup_checked": sum(r.get("recursive_ok") is not None for r in results),
                "warmup_flagged": sum(r.get("recursive_ok") is False for r in results),
                "tried": sum(bool(r.get("live")) for r in results),
-               "parked": {"bar": PARK_BAR, "before_a_record": sum((r.get("parked") or {}).get("kind") == "backtest" for r in results),
+               "parked": {"bar": PARK_BAR, "floor": PARK_FLOOR, "follows_coins": True, "resumed": sum(bool(r.get("resumed")) for r in results), "before_a_record": sum((r.get("parked") or {}).get("kind") == "backtest" for r in results),
                           "record_below_bar": sum((r.get("parked") or {}).get("kind") == "record" for r in results),
                           "started_again": sum(bool(r.get("unparked")) for r in results),
                           "too_quiet": sum(bool((r.get("parked") or {}).get("quiet")) for r in results), "min_trades": PARK_MIN_TRADES, "min_trades_slow": PARK_MIN_TRADES_SLOW},
