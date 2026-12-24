@@ -8,7 +8,7 @@ needs, no files, commands or network). Since 2026-12-21 (Ahsen: "cast a wider ne
   rest to spot. "spot" or "futures" takes only that board's files.
 - Admitted files wait in a queue. Since 2026-12-23 the Lab tests them all day between its daily runs: each gets its 45-day
   backtest alone in its own folder, highest `priority` first (`gate_round`). The next daily run starts a forward record for the
-  ones past the -15% gate, best backtest first (at most `LAB_COLLECTION_PER_DAY`, 60, and 10 once a run takes over
+  ones past the gate (better than -15%, or than their own coins did when those fell further), best backtest first (at most `LAB_COLLECTION_PER_DAY`, 60, and 10 once a run takes over
   `LAB_RUN_ROOM` seconds), and lists the others as parked with their numbers. A file that doesn't run or doesn't finish, or
   that makes exactly the same trades as another, is not admitted, with the reason. Progress, day by day:
   https://workers.tradingagentstack.com/strategy-lab/queue.json (and `strategy-lab-futures/`).
