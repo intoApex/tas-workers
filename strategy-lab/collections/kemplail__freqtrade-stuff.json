@@ -1,0 +1,13 @@
+{
+ "repo": "kemplail/freqtrade-stuff",
+ "commit": "8850ff0afbd0beb737b83bebe15dbbb594e529f9",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "3 strategies the Lab didn't have (1 spot, 2 leverage), 15 stars, updated 2023-11-15",
+ "found_by": "find_collections.py"
+}

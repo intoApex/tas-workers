@@ -1,0 +1,13 @@
+{
+ "repo": "mcDucksProject/mcDucksBroker",
+ "commit": "e21b97a8b0e7a001a931896e1afe05b64188eccc",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 15 stars, updated 2022-05-07",
+ "found_by": "find_collections.py"
+}

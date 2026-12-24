@@ -1,0 +1,13 @@
+{
+ "repo": "nyp4o/Freqtrade-strategies",
+ "commit": "4df7da1a1fecda17f475a3a70b5f5e939f4b13d7",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (1 spot, 1 leverage), 1 stars, updated 2025-05-29",
+ "found_by": "find_collections.py"
+}

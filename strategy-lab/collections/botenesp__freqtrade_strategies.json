@@ -1,0 +1,13 @@
+{
+ "repo": "botenesp/freqtrade_strategies",
+ "commit": "382f117a6aea53fddd01c87b11ee9019cff7b3c4",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 37 stars, updated 2021-05-14",
+ "found_by": "find_collections.py"
+}

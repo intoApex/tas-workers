@@ -1,0 +1,13 @@
+{
+ "repo": "CyberImmortal/clawdrive",
+ "commit": "e4329c043fb093a60386e781c12b1a003f75fa41",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 7,
+ "added": "2026-12-24",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 105 stars, updated 2026-02-26",
+ "found_by": "find_collections.py"
+}

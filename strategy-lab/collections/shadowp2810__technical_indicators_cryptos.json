@@ -1,0 +1,13 @@
+{
+ "repo": "shadowp2810/technical_indicators_cryptos",
+ "commit": "7baeb44b7704a77646ff0cbde7b29ee6371d4757",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 5 stars, updated 2021-12-30",
+ "found_by": "find_collections.py"
+}

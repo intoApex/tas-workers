@@ -1,0 +1,13 @@
+{
+ "repo": "ntsd/freqtrade-configs",
+ "commit": "2461d67a7b084a650ed9462112ec828b17b13ebd",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 45 stars, updated 2022-04-03",
+ "found_by": "find_collections.py"
+}

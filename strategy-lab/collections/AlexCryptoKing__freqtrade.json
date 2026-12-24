@@ -1,0 +1,13 @@
+{
+ "repo": "AlexCryptoKing/freqtrade",
+ "commit": "9310ebe56cc87b9667e917f01c0222a0067e33a3",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 19 stars, updated 2025-10-04",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "orreland/nfi-x7safe",
+ "commit": "761c709108cb9acd58dc8ca297ce9e5297a690ea",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 1 stars, updated 2026-12-07",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "ingpawat/freqtrade-strategy-with-backtest",
+ "commit": "0c038985cb5c1eb7c7ac0cfd81c39693b437af17",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 8 stars, updated 2025-09-09",
+ "found_by": "find_collections.py"
+}

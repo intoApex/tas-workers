@@ -1,0 +1,13 @@
+{
+ "repo": "AHA-HH/freqtrade_sample_strategies",
+ "commit": "c1f35e3ac86b9707c01e815bc241b12221569a16",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 1 stars, updated 2025-06-01",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "997Alex/Freqtrade_Project",
+ "commit": "6a5fc2fcb65c84d100b9c08be87216939d64ae24",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 1 stars, updated 2026-09-16",
+ "found_by": "find_collections.py"
+}

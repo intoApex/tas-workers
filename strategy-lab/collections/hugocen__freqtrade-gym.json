@@ -1,0 +1,13 @@
+{
+ "repo": "hugocen/freqtrade-gym",
+ "commit": "77f56d69b53ae867e5adcc6ca48e2502a9afae4b",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 9,
+ "added": "2026-12-24",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 229 stars, updated 2026-01-08",
+ "found_by": "find_collections.py"
+}

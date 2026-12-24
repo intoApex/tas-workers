@@ -1,0 +1,13 @@
+{
+ "repo": "MMR-19/freqtrade-strategies",
+ "commit": "9be8fb4250cc63e4f578fcd2b78e23733ee96aae",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 25 stars, updated 2025-06-07",
+ "found_by": "find_collections.py"
+}

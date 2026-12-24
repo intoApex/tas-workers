@@ -1,0 +1,13 @@
+{
+ "repo": "fukit0/trade-bot-freqtrade",
+ "commit": "0e3350b30c151ae3f24a1dcea2bacf13dd229122",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "3 strategies the Lab didn't have (3 spot, 0 leverage), 4 stars, updated 2021-05-21",
+ "found_by": "find_collections.py"
+}

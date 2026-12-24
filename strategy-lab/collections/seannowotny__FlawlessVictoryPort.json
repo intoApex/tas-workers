@@ -1,0 +1,13 @@
+{
+ "repo": "seannowotny/FlawlessVictoryPort",
+ "commit": "0d73c07dd81f0bfed9b53e8b30568656140295d4",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 33 stars, updated 2021-04-10",
+ "found_by": "find_collections.py"
+}

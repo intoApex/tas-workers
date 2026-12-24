@@ -1,0 +1,13 @@
+{
+ "repo": "Abu-Ishak/systematic-regime-backtesting",
+ "commit": "f9bc94cfd725a1636f9b0c2c8ec0a8938d7dd1e1",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (0 spot, 2 leverage), 0 stars, updated 2026-11-25",
+ "found_by": "find_collections.py"
+}

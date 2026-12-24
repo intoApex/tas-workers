@@ -1,0 +1,13 @@
+{
+ "repo": "andresciancio/freqtrade-docker-strategy",
+ "commit": "9d082d31dbf2b741f4d7384bd5784e1d043bc552",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 0 stars, updated 2023-05-07",
+ "found_by": "find_collections.py"
+}

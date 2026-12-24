@@ -1,0 +1,13 @@
+{
+ "repo": "hxp-plus/freqtrade-strategy",
+ "commit": "b9bdb91f5944cca7429bd33452dae8fc458fbf6a",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 0 stars, updated 2024-11-10",
+ "found_by": "find_collections.py"
+}

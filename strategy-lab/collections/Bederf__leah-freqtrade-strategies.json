@@ -1,0 +1,13 @@
+{
+ "repo": "Bederf/leah-freqtrade-strategies",
+ "commit": "c425369309f0ddde4b46e99591081d8ef3095bbc",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 2 stars, updated 2026-11-10",
+ "found_by": "find_collections.py"
+}

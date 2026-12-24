@@ -1,0 +1,13 @@
+{
+ "repo": "bustillo/freqtrade-strategies",
+ "commit": "4734aa619a460347f22607de9e3018ec24a7890d",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (0 spot, 2 leverage), 43 stars, updated 2025-06-24",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "DutchCryptoDad/FreqtradeBotStrategyDevelopmentForBeginners",
+ "commit": "b33f25be6c3b7cb5cded65e37fcb25e6c5365d71",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 18 stars, updated 2021-12-10",
+ "found_by": "find_collections.py"
+}

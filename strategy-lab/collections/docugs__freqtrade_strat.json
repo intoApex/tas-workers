@@ -1,0 +1,13 @@
+{
+ "repo": "docugs/freqtrade_strat",
+ "commit": "dbc1bd43b06af427c1436e25905466580304ebd0",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 4 stars, updated 2022-12-22",
+ "found_by": "find_collections.py"
+}

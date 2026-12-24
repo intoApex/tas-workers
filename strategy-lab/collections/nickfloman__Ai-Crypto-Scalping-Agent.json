@@ -1,0 +1,13 @@
+{
+ "repo": "nickfloman/Ai-Crypto-Scalping-Agent",
+ "commit": "eea8a21f11c52aab054aaadeba2240a6374e35f5",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (0 spot, 2 leverage), 1 stars, updated 2026-11-08",
+ "found_by": "find_collections.py"
+}

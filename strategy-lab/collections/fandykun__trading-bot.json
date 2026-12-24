@@ -1,0 +1,13 @@
+{
+ "repo": "fandykun/trading-bot",
+ "commit": "1a79c5302dde6436cc674b0b54793ef15e97ee49",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 1 stars, updated 2025-03-19",
+ "found_by": "find_collections.py"
+}

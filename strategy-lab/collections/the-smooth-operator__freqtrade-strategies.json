@@ -1,0 +1,13 @@
+{
+ "repo": "the-smooth-operator/freqtrade-strategies",
+ "commit": "b0645dffd859be18cf266bce916dc65425f704ef",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 3 stars, updated 2022-10-03",
+ "found_by": "find_collections.py"
+}

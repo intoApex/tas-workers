@@ -1,0 +1,13 @@
+{
+ "repo": "Ph3nol/FT-Trading-Bot",
+ "commit": "0cf50a2a3d182505ae5510ff80fe1f1cf71fae63",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 3,
+ "added": "2026-12-24",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 62 stars, updated 2023-01-13",
+ "found_by": "find_collections.py"
+}

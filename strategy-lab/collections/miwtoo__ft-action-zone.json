@@ -1,0 +1,13 @@
+{
+ "repo": "miwtoo/ft-action-zone",
+ "commit": "f86730cc979e8dba3481ff13cb24fdd2001ab05d",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 23 stars, updated 2022-05-07",
+ "found_by": "find_collections.py"
+}

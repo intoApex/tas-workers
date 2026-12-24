@@ -1,0 +1,13 @@
+{
+ "repo": "cyberjunky/freqtrade-strategies",
+ "commit": "294d5291a6c13e6e54de3e55cc9c3e0ea72e8c2b",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 6 stars, updated 2026-12-02",
+ "found_by": "find_collections.py"
+}

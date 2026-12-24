@@ -1,0 +1,13 @@
+{
+ "repo": "yukai1625/freqtrade-strategy-portfolio",
+ "commit": "12b1f575ad285864433fdcce2371f9a7b8de414b",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 1 stars, updated 2025-11-24",
+ "found_by": "find_collections.py"
+}

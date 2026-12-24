@@ -1,0 +1,13 @@
+{
+ "repo": "MiltiadesLefk/freqtrade-bot",
+ "commit": "7d2d8acf50673773873b5fa5b1abbd80669c967a",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (0 spot, 2 leverage), 1 stars, updated 2026-10-17",
+ "found_by": "find_collections.py"
+}

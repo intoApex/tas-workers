@@ -1,0 +1,13 @@
+{
+ "repo": "vhphan/freqtrade_user_data",
+ "commit": "c4f7b58f877bda2596adcddc7ceead185740b21c",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 0 stars, updated 2023-10-23",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "JB02S/freqtrade-bots",
+ "commit": "a202fd9cc636c21dbba7d44e00174ac9ab8ac817",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (1 spot, 1 leverage), 0 stars, updated 2024-02-24",
+ "found_by": "find_collections.py"
+}

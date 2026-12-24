@@ -1,0 +1,13 @@
+{
+ "repo": "DutchCryptoDad/FreqtradeMultibot",
+ "commit": "ec143280ed2dc95115170bbc61bb5f2da5fe7272",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-24",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 25 stars, updated 2021-12-26",
+ "found_by": "find_collections.py"
+}
