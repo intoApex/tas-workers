@@ -1,0 +1,22 @@
+{
+ "id": "TASRsiFiftyCrossMomentum1d",
+ "title": "RSI(14) crosses 50 up, out when it crosses back (Bitsgap's momentum test)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "blog",
+  "url": "https://bitsgap.com/academy/indicators/rsi-trading-strategy.md",
+  "author": "Bitsgap Academy",
+  "note": "Reported +4.0% SOL, +15.3% ETH, +4.8% BTC, Dec 2025 to Dec 2026, no fees."
+ },
+ "rules": "Daily RSI(14) crosses above 50: buy. Crosses below 50: sell.",
+ "assumptions": [
+  "The Lab's 20 coins and sizing instead of three coins tested apart",
+  "RSI(14) with Wilder's smoothing (ours)",
+  "No stop, as in their test"
+ ],
+ "why": "The rule set that worked in a fresh, public 2026 test; easy to check on 20 coins.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "momentum",
+ "expected_trades_30d": 25
+}

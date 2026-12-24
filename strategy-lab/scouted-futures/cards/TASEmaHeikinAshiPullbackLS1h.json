@@ -1,0 +1,24 @@
+{
+ "id": "TASEmaHeikinAshiPullbackLS1h",
+ "title": "10/30 EMA pullback on a new Heikin Ashi candle, 4h trend, 2R (Trader DNA)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "youtube",
+  "url": "https://traderssecondbrain.com/strategies/ema-heiken-ashi-pullback-trend",
+  "author": "Trader DNA (YouTube), restated by Trader's Second Brain",
+  "note": "Restatement: 1,743 trades, 40% won, profit factor 1.11 on MNQ."
+ },
+ "rules": "10 EMA over 30 EMA on 1h and 4h, low touches the 10 EMA, close above the 30 EMA, Heikin Ashi turns green: long (mirror short). Stop at the 10-candle swing, target 2R.",
+ "assumptions": [
+  "4h higher timeframe, 1h trading timeframe (ours)",
+  "Bounce = low touches the 10 EMA, close stays beyond the 30 EMA (ours)",
+  "Swing = lowest low / highest high of the last 10 candles (ours)",
+  "2R target from the restatement, not the video",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "The one YouTube pullback rule the restatement found profitable; untested on crypto.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "trend",
+ "expected_trades_30d": 70
+}

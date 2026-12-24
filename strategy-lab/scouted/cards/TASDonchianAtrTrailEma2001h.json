@@ -1,0 +1,22 @@
+{
+ "id": "TASDonchianAtrTrailEma2001h",
+ "title": "20-bar Donchian breakout over the 200 EMA, 2.5 ATR trail (raven_suurineru)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://it.tradingview.com/script/NeEiwmDq-Donchian-Breakout-with-ATR-Trailing-Stop-Trend-Following/",
+  "author": "raven_suurineru (TradingView, open-source script)",
+  "note": "Open-source script; channel 20, EMA 200, ATR x2.5 stated."
+ },
+ "rules": "Close above the prior 20-candle high and above the 200 EMA: buy. Trailing stop 2.5 ATR below the highest price since entry, distance fixed at entry.",
+ "assumptions": [
+  "ATR 14 (ours; not stated)",
+  "Hourly candles (ours; the author tested 1h on GER40 and 4h on BTC)",
+  "The Lab's sizing instead of fixed % risk"
+ ],
+ "why": "A plain trend follower whose only exit is the volatility trail.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "breakout",
+ "expected_trades_30d": 60
+}

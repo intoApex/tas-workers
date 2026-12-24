@@ -1,0 +1,22 @@
+{
+ "id": "TASSqueezeThreeDotsSma21Exit1h",
+ "title": "Three squeeze bars in a row, out under the 21 SMA (TTM squeeze script)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://it.tradingview.com/script/9pbRIoJQ-NA-GPT-TTM-Squeeze-Strategy",
+  "author": "the \"NA GPT - TTM Squeeze Strategy\" script (TradingView, open-source; author handle not shown)",
+  "note": "Open-source script; BB 20/2, KC 20/1.5, exit under SMA 21 stated."
+ },
+ "rules": "Third bar in a row with the Bollinger Bands inside the Keltner Channel: buy. Close crosses under the 21 SMA: sell.",
+ "assumptions": [
+  "Hourly candles (ours)",
+  "Stop 2 ATR(14) below the signal close (ours)",
+  "Keltner middle and range as 20 SMAs (ours)"
+ ],
+ "why": "Enters during the squeeze, before the break, and lets the 21 SMA trail it out.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "volatility",
+ "expected_trades_30d": 80
+}

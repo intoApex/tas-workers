@@ -1,0 +1,23 @@
+{
+ "id": "TASVwapRsiCrossLS15m",
+ "title": "Daily VWAP cross with an RSI check, flip on the opposite cross (VWAP RSI Crossover script)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/FwzVqqxO-VWAP-RSI-Crossover-Strategy",
+  "author": "the \"VWAP RSI Crossover Strategy\" script (TradingView, open-source; author handle not shown)",
+  "note": "Open-source script; RSI 14, levels 30/70, ta.vwap(close) stated."
+ },
+ "rules": "Close crosses above the day's VWAP with RSI(14) > 30: long; crosses below with RSI < 70: short. Exit on the opposite signal; stop 2 ATR.",
+ "assumptions": [
+  "15-minute candles (ours)",
+  "VWAP of the close, reset at 00:00 UTC (ours)",
+  "RSI above 30 / below 70 at the cross, not an RSI cross (ours; the page says both)",
+  "Stop 2 ATR(14) from the signal close (ours)"
+ ],
+ "why": "The simplest intraday VWAP rule, always in the day's side of value.",
+ "timeframe": "15m",
+ "board": "futures",
+ "family": "momentum",
+ "expected_trades_30d": 300
+}

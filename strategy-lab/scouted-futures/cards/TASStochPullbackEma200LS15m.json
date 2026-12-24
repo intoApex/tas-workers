@@ -1,0 +1,23 @@
+{
+ "id": "TASStochPullbackEma200LS15m",
+ "title": "Stochastic out of oversold above the 200 EMA, 2R (Data Trader)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "youtube",
+  "url": "https://traderssecondbrain.com/strategies/stochastic-pullback-200-ema",
+  "author": "Data Trader (YouTube), restated by Trader's Second Brain",
+  "note": "Restatement: 2,457 trades, 28% won on EUR/USD; the crypto test is the Lab's."
+ },
+ "rules": "Above the 200 EMA, %K(14,3,3) crosses back above 20: long. Below it, %K crosses back below 80: short. Stop at the 10-candle swing, target 2R.",
+ "assumptions": [
+  "Stochastic 14/3/3, levels 20/80 (ours)",
+  "Trigger = %K crosses back over the level (ours)",
+  "15-minute candles (ours)",
+  "Swing = last 10 candles (ours)"
+ ],
+ "why": "A very common YouTube pullback rule; the restatement says it loses, so the gate will tell.",
+ "timeframe": "15m",
+ "board": "futures",
+ "family": "mean_reversion",
+ "expected_trades_30d": 200
+}

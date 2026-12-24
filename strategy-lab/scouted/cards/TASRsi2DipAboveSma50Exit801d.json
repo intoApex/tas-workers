@@ -1,0 +1,23 @@
+{
+ "id": "TASRsi2DipAboveSma50Exit801d",
+ "title": "RSI(2) under 30 above the 50-day average, out over 80 (SetupAlpha)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "blog",
+  "url": "https://setup4alpha.substack.com/p/this-is-how-an-algorithmic-crypto-realtest",
+  "author": "SetupAlpha (Substack)",
+  "note": "Free simple version: c>avg(c,50) and rsi(2)<30, exit rsi(2)>80. Advanced rules paywalled, not used."
+ },
+ "rules": "Close above SMA 50 and RSI(2) < 30: buy. RSI(2) > 80: sell.",
+ "assumptions": [
+  "The Lab's 20 coins and 5 slots instead of 500+ coins and 10",
+  "Spot instead of perpetuals",
+  "RSI(2) with Wilder's smoothing (ours)",
+  "No stop, as in the source"
+ ],
+ "why": "The classic short-term dip rule, as published for Binance futures with code.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "mean_reversion",
+ "expected_trades_30d": 20
+}

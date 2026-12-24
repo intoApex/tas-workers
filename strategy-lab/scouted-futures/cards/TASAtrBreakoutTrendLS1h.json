@@ -1,0 +1,21 @@
+{
+ "id": "TASAtrBreakoutTrendLS1h",
+ "title": "20-bar breakout with the 200 SMA, 2 ATR stop, opposite-channel exit (Harshal_choudhari)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/ANmKXWWJ/",
+  "author": "Harshal_choudhari (TradingView, open-source script)",
+  "note": "Open-source script; channel 20, SMA 200, 2 x ATR(20) stop, opposite-channel exit stated."
+ },
+ "rules": "Close crosses above the prior 20-candle high, above SMA 200: long (mirror for short). Stop 2 ATR(20) from the signal close. Exit on a close through the prior 20-candle opposite channel or an opposite signal.",
+ "assumptions": [
+  "1x leverage and the Lab's sizing instead of 1% risk (ours)",
+  "Optional ATR trailing stop off (ours; settings not stated)"
+ ],
+ "why": "A complete turtle-style system written for crypto perpetuals on the hour chart.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "breakout",
+ "expected_trades_30d": 80
+}

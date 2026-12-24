@@ -1,0 +1,22 @@
+{
+ "id": "TASIchimokuFourRulesLong4h",
+ "title": "Ichimoku four-rule long, 4-hour candles (csuranto)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/no9I8a7J-Ichimoku-4H-crypto-strategy-LONG-ONLY",
+  "author": "csuranto (TradingView, open-source script)",
+  "note": "Open-source script; four entry rules and three exits stated, no periods or stop."
+ },
+ "rules": "Close above the cloud, future cloud green, conversion above base, lagging span above price and cloud: buy. Sell when the lagging span drops below price or cloud, price enters the cloud, or closes below the base line.",
+ "assumptions": [
+  "Ichimoku 9/26/52, shift 26 (ours; the page lists no periods)",
+  "Stop 2 ATR(14) below the signal close (ours; none stated)",
+  "The Lab's sizing (5 open trades, equal stakes)"
+ ],
+ "why": "The full textbook Ichimoku confirmation on the 4-hour chart it was written for.",
+ "timeframe": "4h",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 30
+}

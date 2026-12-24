@@ -1,0 +1,24 @@
+{
+ "id": "TASMacdBelowZeroEma200Cross1h",
+ "title": "MACD cross below zero above the 200 EMA, 1.5R (Trading Rush, Ahsen's values)",
+ "found": "2026-12-24",
+ "source": {
+  "kind": "youtube",
+  "url": "https://traderssecondbrain.com/strategies/macd-200-ema-tested-100-times",
+  "author": "Trading Rush (YouTube), restated by Trader's Second Brain",
+  "note": "Ahsen's pick (Dec 23). Restatement reports 34% won over 1,034 EUR/USD trades."
+ },
+ "rules": "MACD line crosses above signal, both below zero, close above the 200 EMA: buy. Stop at the 10-candle swing low before the signal, target 1.5R.",
+ "assumptions": [
+  "MACD 12/26/9 (ours)",
+  "Hourly candles (ours)",
+  "Stop at the lowest low of the 10 candles before the signal (ours)",
+  "One 1.5R target instead of 25% at 1R and the rest at 2R (ours, Ahsen's pick)",
+  "Long only on spot; the Lab's sizing"
+ ],
+ "why": "The most taught MACD setup on YouTube, tested as Ahsen asked.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 60
+}
