@@ -1,0 +1,13 @@
+{
+ "repo": "klau-collab/freqtrade-strategies",
+ "commit": "2cf0dd161d8f22fd75514a731b319c1640524162",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2025-09-24",
+ "found_by": "find_collections.py"
+}

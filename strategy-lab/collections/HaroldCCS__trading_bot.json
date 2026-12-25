@@ -1,0 +1,13 @@
+{
+ "repo": "HaroldCCS/trading_bot",
+ "commit": "9e57fab04bb0bec3d3e878b46e94325161b01943",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2026-11-01",
+ "found_by": "find_collections.py"
+}

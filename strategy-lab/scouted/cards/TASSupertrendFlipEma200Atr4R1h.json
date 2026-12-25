@@ -1,0 +1,23 @@
+{
+ "id": "TASSupertrendFlipEma200Atr4R1h",
+ "title": "Supertrend flip over the 200 EMA, 1 ATR stop, 4 ATR target (SupertradeOfficial)",
+ "found": "2026-12-25",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/AyY3vB17-SuperTrade-ST1-Strategy/",
+  "author": "SupertradeOfficial (TradingView, open-source script)",
+  "note": "Long only; 1 ATR stop and 4 ATR target stated; Supertrend and EMA settings user-set."
+ },
+ "rules": "Supertrend flips bullish, close above its line and above the 200 EMA: buy. Stop 1 ATR below, target 4 ATR above (fixed at the signal).",
+ "assumptions": [
+  "Supertrend 10/3 (ours, TradingView defaults)",
+  "ATR 14 for stop and target (ours)",
+  "Hourly candles (ours, of the author's 1H/4H/daily)",
+  "Target as 4x the risk from the entry price (ours)"
+ ],
+ "why": "Same entry family as other Supertrend bots, but a tight stop with a far target: a different payoff shape to test.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 110
+}

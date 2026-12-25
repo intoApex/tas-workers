@@ -1,0 +1,13 @@
+{
+ "repo": "tjgeirk/freqport",
+ "commit": "88ae80d0a3a45791b0997aa32a775fd49d8a2388",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2022-08-12",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "henrytomlinson/freqai_optimization",
+ "commit": "52636177dda073bdbc876ae7fc7b7d8b308fe17e",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 7 stars, updated 2025-03-17",
+ "found_by": "find_collections.py"
+}

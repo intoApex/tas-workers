@@ -1,0 +1,13 @@
+{
+ "repo": "johnmives/revxl-trend-bot",
+ "commit": "2e4d906289a5034b48826521fcac083eddc1014f",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2026-10-01",
+ "found_by": "find_collections.py"
+}

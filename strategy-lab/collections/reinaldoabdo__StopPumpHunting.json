@@ -1,0 +1,13 @@
+{
+ "repo": "reinaldoabdo/StopPumpHunting",
+ "commit": "1ba40810182d9e3196a2315daf7621635b5272f5",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 2 stars, updated 2025-07-04",
+ "found_by": "find_collections.py"
+}

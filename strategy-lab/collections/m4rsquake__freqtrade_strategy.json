@@ -1,0 +1,13 @@
+{
+ "repo": "m4rsquake/freqtrade_strategy",
+ "commit": "02149555a5dcdb3ca39bb04d8235ff6e8c70e49d",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 2 stars, updated 2026-08-18",
+ "found_by": "find_collections.py"
+}

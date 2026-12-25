@@ -1,0 +1,13 @@
+{
+ "repo": "francisx1999/crypto-trading-bot-postmortem",
+ "commit": "53babe6c478934c91491366078c8600c5616e07d",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 3 stars, updated 2026-05-29",
+ "found_by": "find_collections.py"
+}

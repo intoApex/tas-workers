@@ -1,0 +1,13 @@
+{
+ "repo": "ken2190/freqtrade-strategies-4",
+ "commit": "b8c1d35bdf0e2ec9b838558042ace5296d616fb9",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2022-02-23",
+ "found_by": "find_collections.py"
+}

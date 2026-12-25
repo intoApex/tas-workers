@@ -1,0 +1,22 @@
+{
+ "id": "TASReverseKeltnerFadeLS4h",
+ "title": "Keltner re-entry fade to the far band, half-width stop (fenyesk)",
+ "found": "2026-12-25",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/Mbu0HmHZ-Reverse-Keltner-Channel-Strategy",
+  "author": "fenyesk (TradingView, open-source script)",
+  "note": "EMA 20, ATR 10 x 2, stop 0.5 x width, target the far band all stated; 4H/daily advised."
+ },
+ "rules": "Keltner = EMA20 +/- 2 ATR(10). Close crosses back above the lower band: long, target the upper band. Close crosses back under the upper band: short, target the lower band. Stop half the channel width from the signal close.",
+ "assumptions": [
+  "No ADX filter (ours; the later version's threshold isn't stated)",
+  "4-hour candles (ours, of the author's 4H/daily)",
+  "Stop measured from the signal close (ours)"
+ ],
+ "why": "A complete mean-reversion rule with a target bigger than the stop; most of the Lab's scouted bots follow trends.",
+ "timeframe": "4h",
+ "board": "futures",
+ "family": "mean_reversion",
+ "expected_trades_30d": 60
+}

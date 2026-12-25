@@ -1,0 +1,13 @@
+{
+ "repo": "selskas/mm6k",
+ "commit": "65ccc62e1562c3b10230d46190082c6719cbfb99",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2021-04-26",
+ "found_by": "find_collections.py"
+}

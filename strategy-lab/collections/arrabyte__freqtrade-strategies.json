@@ -1,0 +1,13 @@
+{
+ "repo": "arrabyte/freqtrade-strategies",
+ "commit": "cb42a0e4cb9668644bc931c162d4eb0a13a13395",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 2 stars, updated 2026-09-09",
+ "found_by": "find_collections.py"
+}

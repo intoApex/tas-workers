@@ -1,0 +1,13 @@
+{
+ "repo": "7thDrag0n/AutoEvolve",
+ "commit": "ac28b19f28a8d7c0684e3d2b03dcd5533894e74b",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 12 stars, updated 2026-12-09",
+ "found_by": "find_collections.py"
+}

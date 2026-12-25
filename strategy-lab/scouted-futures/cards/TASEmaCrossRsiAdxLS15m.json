@@ -1,0 +1,22 @@
+{
+ "id": "TASEmaCrossRsiAdxLS15m",
+ "title": "EMA 9/21 cross with RSI 55/45 and ADX 20, 2% stop (varuns_back)",
+ "found": "2026-12-25",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/e7XQPek8/",
+  "author": "varuns_back (TradingView, open-source script)",
+  "note": "EMA 9/21, RSI 14 at 55/45, ADX 14 over 20 and a 2% stop all stated; the author tests NIFTY and suggests crypto 15m-1h."
+ },
+ "rules": "9 EMA crosses above 21 EMA, RSI(14) > 55, ADX(14) > 20: long; mirror for short (RSI < 45). Out on the opposite EMA cross. Stop 2% from entry.",
+ "assumptions": [
+  "15-minute candles (ours; the author gives 15m to 1h)",
+  "The exit doesn't open the reverse trade at once (ours, the Lab enters on the next signal)",
+  "1x leverage and the Lab's sizing (ours)"
+ ],
+ "why": "A fully stated, popular autotrade rule; the gate will show whether the crypto setting the author advises holds up.",
+ "timeframe": "15m",
+ "board": "futures",
+ "family": "momentum",
+ "expected_trades_30d": 500
+}

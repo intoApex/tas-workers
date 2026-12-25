@@ -1,0 +1,13 @@
+{
+ "repo": "mrcanlaco/freqpilot",
+ "commit": "55cb8ab61cbf2523219f233ad6827a8e7b790338",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 1 stars, updated 2026-11-23",
+ "found_by": "find_collections.py"
+}

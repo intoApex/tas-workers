@@ -1,0 +1,13 @@
+{
+ "repo": "Chinmaychinmayk/freqtrade_project",
+ "commit": "9402cf4aacf5d6f0f9797f991055654aecea1e50",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2025-05-29",
+ "found_by": "find_collections.py"
+}

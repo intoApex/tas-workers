@@ -1,0 +1,13 @@
+{
+ "repo": "angrywatermelon69/Strato",
+ "commit": "08d4e4ecf283cdeaee1683c25cf3ccdb87cf3758",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2020-04-04",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "tradingstrategy-ai/gmx-ccxt-freqtrade",
+ "commit": "5eaf6e80bfa944d78f24ce6fcfad65fd66e5dcb0",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 5 stars, updated 2026-12-06",
+ "found_by": "find_collections.py"
+}

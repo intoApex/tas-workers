@@ -1,0 +1,13 @@
+{
+ "repo": "Bananajoexxc/RegimeFilterStrategy-Freqtrade",
+ "commit": "bdf64f5cbd08c0333559e40a73f48b151f0ab9fc",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 3 stars, updated 2026-01-20",
+ "found_by": "find_collections.py"
+}

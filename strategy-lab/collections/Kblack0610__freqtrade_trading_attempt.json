@@ -1,0 +1,13 @@
+{
+ "repo": "Kblack0610/freqtrade_trading_attempt",
+ "commit": "ac74a01263f8690261a59ea15bef06d9009749af",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 1 stars, updated 2026-12-24",
+ "found_by": "find_collections.py"
+}

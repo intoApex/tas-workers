@@ -1,0 +1,13 @@
+{
+ "repo": "bmp-git/freqtrade-bot",
+ "commit": "bc9ed5ef4d5bc7bbb27d9f0c37fe53cadb46f8a3",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 2 stars, updated 2021-01-02",
+ "found_by": "find_collections.py"
+}

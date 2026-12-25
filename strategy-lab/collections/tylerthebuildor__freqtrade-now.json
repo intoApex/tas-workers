@@ -1,0 +1,13 @@
+{
+ "repo": "tylerthebuildor/freqtrade-now",
+ "commit": "74723d4197fcca6a63dc7e2e54a690ad4082ca68",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 7 stars, updated 2019-02-11",
+ "found_by": "find_collections.py"
+}

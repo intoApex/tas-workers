@@ -1,0 +1,13 @@
+{
+ "repo": "Hooker41/freqtrade",
+ "commit": "397b00855f5ac37b8f7a0bca30f55d83873c754d",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 7 stars, updated 2022-06-28",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "meeertx/freqtrade",
+ "commit": "47a349703445776748e0e014b941fa2f3facf5a1",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2025-05-08",
+ "found_by": "find_collections.py"
+}

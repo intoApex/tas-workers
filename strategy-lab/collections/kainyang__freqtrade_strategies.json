@@ -1,0 +1,13 @@
+{
+ "repo": "kainyang/freqtrade_strategies",
+ "commit": "cc22bcf6c652b68d09f4e8dc87b3ec8c35dd0d7e",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2025-05-21",
+ "found_by": "find_collections.py"
+}

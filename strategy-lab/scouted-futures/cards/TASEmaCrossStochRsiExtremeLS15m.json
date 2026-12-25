@@ -1,0 +1,22 @@
+{
+ "id": "TASEmaCrossStochRsiExtremeLS15m",
+ "title": "EMA 9/21 cross at a Stochastic RSI extreme (Owl of Profit)",
+ "found": "2026-12-25",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://tradingview.com/script/kCTn219g-EMA-9-a-21-Stochastic-RSI-Owl-of-Profit",
+  "author": "Owl of Profit (TradingView)",
+  "note": "Cross, 20/80 levels and opposite-signal exit stated; no stop, lengths or timeframe."
+ },
+ "rules": "9 EMA crosses above 21 EMA with Stoch RSI %K < 20: long. 9 under 21 with %K > 80: short. Out on the opposite signal; stop 2 ATR behind the signal close.",
+ "assumptions": [
+  "Stochastic RSI 14/14, %K smoothed 3 (ours)",
+  "15-minute candles (ours)",
+  "Stop 2 ATR(14) from the signal close (ours; the page has none)"
+ ],
+ "why": "A counter-intuitive filter (a fresh cross while the oscillator is still at the other extreme); carried over from Dec 24.",
+ "timeframe": "15m",
+ "board": "futures",
+ "family": "momentum",
+ "expected_trades_30d": 80
+}

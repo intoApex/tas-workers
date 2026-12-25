@@ -1,0 +1,13 @@
+{
+ "repo": "sourabhsbagade/algorithmic_trading_bot",
+ "commit": "a56ab183e6fbab6c998779a91940cf34a6f7bf5f",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2026-08-21",
+ "found_by": "find_collections.py"
+}

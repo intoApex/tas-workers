@@ -1,0 +1,13 @@
+{
+ "repo": "OutBlade/memecoin-freqtrade-bot",
+ "commit": "640e2c060080e7d6ac5683568c726dcf4aeff3ec",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 3 stars, updated 2026-09-14",
+ "found_by": "find_collections.py"
+}

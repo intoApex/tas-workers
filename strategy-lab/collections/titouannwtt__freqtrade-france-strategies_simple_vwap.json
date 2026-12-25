@@ -1,0 +1,13 @@
+{
+ "repo": "titouannwtt/freqtrade-france-strategies_simple_vwap",
+ "commit": "337ac63ac2af5b5ccdca50608e1f85f2548943da",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 7 stars, updated 2026-10-14",
+ "found_by": "find_collections.py"
+}

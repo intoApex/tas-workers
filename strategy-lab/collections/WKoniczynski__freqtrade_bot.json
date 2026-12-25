@@ -1,0 +1,13 @@
+{
+ "repo": "WKoniczynski/freqtrade_bot",
+ "commit": "9741a5c7ea4195be4bf2bc959d26a09fd18fc06a",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2026-04-08",
+ "found_by": "find_collections.py"
+}

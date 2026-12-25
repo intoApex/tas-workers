@@ -1,0 +1,23 @@
+{
+ "id": "TASEmaRibbonPsar3RLS1h",
+ "title": "5/8/13 EMA ribbon cross with Parabolic SAR, swing stop, 3R (Trader DNA via Quant Factory)",
+ "found": "2026-12-25",
+ "source": {
+  "kind": "blog",
+  "url": "https://medium.com/quant-factory/backtesting-popular-strategies-from-youtube-2-90ec397bca29",
+  "author": "Radoslav Haralampiev (Quant Factory, Medium), testing a Trader DNA YouTube video",
+  "note": "Their 1h BTC test: +32% in a year, Sharpe 0.69, max drawdown -26%."
+ },
+ "rules": "5 EMA crosses above 8 and 13 and 8 crosses above 13 (this candle or the last), stacked 5>8>13, PSAR below the close: long; mirror short. Stop at the 10-candle swing, target 3R.",
+ "assumptions": [
+  "PSAR 0.02/0.2 (ours)",
+  "Swing = last 10 candles (ours)",
+  "Crosses within the current or previous candle (ours; the article is inconsistent)",
+  "Stack required on the signal candle (ours)"
+ ],
+ "why": "A YouTube scalping rule an outside backtest found profitable on BTC; the gate checks it on 20 coins.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "momentum",
+ "expected_trades_30d": 120
+}

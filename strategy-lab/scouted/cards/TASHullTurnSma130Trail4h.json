@@ -1,0 +1,23 @@
+{
+ "id": "TASHullTurnSma130Trail4h",
+ "title": "Hull 55 turn over the 130 SMA, 5% trail (Trading_Alpha01)",
+ "found": "2026-12-25",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/EkJU4wdn-BTC-Hull-Suite-Strategy",
+  "author": "Trading_Alpha01 (TradingView, open-source script)",
+  "note": "HMA 55, SMA 130 filter, 5% trailing stop and Hull turn exit stated; daily or 4H."
+ },
+ "rules": "HMA(55) crosses above its value 2 candles ago with the close over the 130 SMA: buy. Sell when the HMA crosses back below, or on a 5% trailing stop from the high since entry.",
+ "assumptions": [
+  "4-hour candles (ours, of the author's daily/4H)",
+  "Signal on the closed turn candle (ours; the script waits one more)",
+  "Trail from the highest price, not highest close (ours)",
+  "No pyramiding, the Lab's sizing (ours)"
+ ],
+ "why": "A complete, simple trend rule with every number stated; a new indicator (Hull) for the scouted set.",
+ "timeframe": "4h",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 45
+}

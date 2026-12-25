@@ -1,0 +1,13 @@
+{
+ "repo": "malmgrek/freqtrade-bots",
+ "commit": "fa1f635a4a08ca10f7e7e3f5a2f1d13821ded228",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 6 stars, updated 2020-10-19",
+ "found_by": "find_collections.py"
+}

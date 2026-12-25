@@ -1,0 +1,13 @@
+{
+ "repo": "papound/freqtradeStrategies",
+ "commit": "6a8717691a8da0d58108b1d63cf001977ce84b35",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 4 stars, updated 2022-07-18",
+ "found_by": "find_collections.py"
+}

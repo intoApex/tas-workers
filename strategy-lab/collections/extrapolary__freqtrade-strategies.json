@@ -1,0 +1,13 @@
+{
+ "repo": "extrapolary/freqtrade-strategies",
+ "commit": "f7a51d7de2cb680673ef5363b66a5493d1258a17",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2025-04-21",
+ "found_by": "find_collections.py"
+}

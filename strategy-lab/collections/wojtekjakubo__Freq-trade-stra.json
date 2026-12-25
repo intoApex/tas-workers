@@ -1,0 +1,13 @@
+{
+ "repo": "wojtekjakubo/Freq-trade-stra",
+ "commit": "47cb570f109e77ae42dafdea0c9663de2dab2f20",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 2 stars, updated 2021-08-11",
+ "found_by": "find_collections.py"
+}

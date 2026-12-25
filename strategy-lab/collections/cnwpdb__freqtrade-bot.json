@@ -1,0 +1,13 @@
+{
+ "repo": "cnwpdb/freqtrade-bot",
+ "commit": "1258bb4fba62a16c6a713e9fd9c1670403ce34b5",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 1 stars, updated 2026-02-03",
+ "found_by": "find_collections.py"
+}

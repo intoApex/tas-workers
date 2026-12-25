@@ -1,0 +1,13 @@
+{
+ "repo": "7654321x/freqtrade-swing-alerts",
+ "commit": "d167ba5281eedb64b4b3a6aeb1a70924e12cafdd",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 0 stars, updated 2026-12-24",
+ "found_by": "find_collections.py"
+}

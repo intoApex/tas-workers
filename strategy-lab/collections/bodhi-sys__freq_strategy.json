@@ -1,0 +1,13 @@
+{
+ "repo": "bodhi-sys/freq_strategy",
+ "commit": "b008842452bba6cd8658cb8ca2669cddc158000f",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2026-05-06",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "dieumerci8/freqtrade-strategy-builder",
+ "commit": "a9aa99679662e5724a02e7300443718718ee3ada",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-25",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 1 stars, updated 2026-08-24",
+ "found_by": "find_collections.py"
+}
