@@ -458,7 +458,8 @@ def install_described(reg_files):
     for f in sorted(glob.glob(os.path.join(DESCRIBED, "*.py"))):
         dest = os.path.join(UD, "strategies", os.path.basename(f))
         if os.path.exists(dest): continue
-        why, _ = admit(open(f, errors="ignore").read())
+        code = open(f, errors="ignore").read(); why, found = admit(code)
+        if not why: why = next((w for w in (dead_exit(code, c) for c in found) if w), None)
         if why: log("described file not admitted:", os.path.basename(f), why); continue
         shutil.copyfile(f, dest); reg_files[os.path.basename(f)] = "tas-workers:strategy-lab/" + os.path.basename(DESCRIBED) + "/" + os.path.basename(f)
 
@@ -490,6 +491,18 @@ def scout_static(path):
         fails = sc.check_file(path, set(), False, None)[0]
     except Exception as e: return "scout_check could not read it: " + repr(e)[:160]
     return fails[0] if fails else None
+
+def dead_exit(code, cls_name):
+    """The first exit a file writes that Freqtrade never runs, or None (scout_check.dead_exits, read from the code alone).
+    Bots written from a description get this since 2026-12-25: that day one went out with a quick check of 5 trades in 45 days
+    because its timed exit was switched off, so it bought five coins and never sold."""
+    import ast, importlib.util
+    try:
+        spec = importlib.util.spec_from_file_location("scout_check", os.path.join(HERE, "scout_check.py"))
+        sc = importlib.util.module_from_spec(spec); spec.loader.exec_module(sc)
+        tree = ast.parse(code); cls = next(c for c in tree.body if isinstance(c, ast.ClassDef) and c.name == cls_name)
+        return (sc.dead_exits(tree, cls) or [None])[0]
+    except Exception as e: return "the exits could not be read: " + repr(e)[:160]
 
 WITHDRAWN = os.environ.get("LAB_WITHDRAWN", os.path.join(HERE, "withdrawn.json"))
 
@@ -612,6 +625,10 @@ def quick_check(b, today, end):
     why, found = admit(b["code"])
     if why or b["class"] not in found:
         return dict(out, status="not_admitted", reason=why or f"no strategy class named {b['class']} in the file")
+    dead = dead_exit(b["code"], b["class"])
+    if dead and b["class"].startswith("TASd"):  # our own file, written from a description: a fault to fix, not a result to send
+        return dict(out, status="not_admitted", reason=dead)
+    if dead: out["exit_note"] = dead            # the author's own file runs as it is, and the answer says so
     taken = class_files().get(b["class"])
     if taken and code_sig(os.path.join(UD, "strategies", taken)) != fp:
         return dict(out, status="name_taken", reason=f"the lab already runs another strategy class named {b['class']}")
@@ -1166,7 +1183,8 @@ def freeze_reason(r):
 #   - a running bot whose own forward record is at or below PARK_BAR after PARK_AFTER_DAYS days stops being replayed;
 #   - a parked bot stays listed with its numbers and the reason, and every PARK_RETEST_DAYS days gets a fresh 45-day backtest.
 #     Above the bar it starts again: a new forward record from that day, and an earlier record stays on its page as it was.
-# Paid runs (closed: and sealed: files, and described/ files listed in described/paid.json) are never parked, nor the AI
+# Paid runs (closed: and sealed: files, and described/ files listed in described/paid.json, which since 2026-12-25 also names the
+# free public tests we promised someone for 30 days) are never parked, nor the AI
 # league's or the prompt tool's bots (their own seasons, run elsewhere), nor the yardsticks (holding the coins, and the leverage
 # ladder). The graveyard and the lookahead freeze come first.
 # The bar follows the market (2026-12-24, owner: "this is too strict"). The numbers above were measured in weeks when the coins only
