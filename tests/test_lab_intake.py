@@ -82,6 +82,12 @@ with tempfile.TemporaryDirectory() as t:
     sb.open_all(PRIV, ind, out)
     check("once it opens, the error note goes", not os.path.exists(os.path.join(out["spot"], "S-251218-NEW2-r1.error.json")))
 
+NEVER = CODE.rstrip("\n") + """
+    use_exit_signal = {on}
+    def custom_exit(self, pair, trade, current_time, current_rate, current_profit, **kwargs):
+        return "time"
+"""
+
 # ---- 2. the lab: described files, sealed runs, the public split ----
 def point(t, fut=False):
     lab.FUT = fut; lab.BOARD = "futures" if fut else "spot"
@@ -119,6 +125,11 @@ with tempfile.TemporaryDirectory() as t:
     files = {}; lab.install_described(files)
     check("a described file starts as an open bot with a link to its code", files == {"TASdNatgasFade.py": "tas-workers:strategy-lab/described/TASdNatgasFade.py"}, files)
     check("a described file that fails the code read is not copied in", not os.path.exists(os.path.join(st, "TASdBad.py")))
+    # 2026-12-25: a described bot whose timed exit was switched off bought five coins and never sold
+    open(os.path.join(lab.DESCRIBED, "TASdNeverSells.py"), "w").write(NEVER.format(c="TASdNeverSells", on=False))
+    open(os.path.join(lab.DESCRIBED, "TASdSells.py"), "w").write(NEVER.format(c="TASdSells", on=True))
+    files = {}; lab.install_described(files)
+    check("a described file whose exit can never fire is not started; the same file with it on is", list(files) == ["TASdSells.py"], files)
 
     check("only runs still sealed are hidden", lab.sealed_hidden(reg) == {"Sealed3f9a2c1d"})
     today = dt.date(2026, 12, 20)
@@ -175,6 +186,13 @@ with tempfile.TemporaryDirectory() as t:
     done = [lab.intake_round(far) for _ in range(4)]
     check("one quick check per call, then nothing left", done == [True, True, True, False], done)
     res = json.load(open(os.path.join(lab.PUB, "intake", good["token"] + ".json")))
+    never, theirs = bundle(plan="free", cls="TASdNeverSells", ref="S-251218-GG9J-r1", code=NEVER.format(c="TASdNeverSells", on=False)), bundle(ref="S-251218-HH2K-r1", plan="public", cls="SomeonesBot", code=NEVER.format(c="SomeonesBot", on=False))
+    for b in (never, theirs): json.dump(sb.seal(PUB, b), open(os.path.join(ind, b["ref"] + ".enc.json"), "w"))
+    sb.open_all(PRIV, ind, {"spot": lab.INTAKE, "futures": os.path.join(t, "fi")})
+    while lab.intake_round(far): pass
+    r1, r2 = (json.load(open(os.path.join(lab.PUB, "intake", b["token"] + ".json"))) for b in (never, theirs))
+    check("a file we wrote with a dead exit gets a reason, never a result", r1["status"] == "not_admitted" and "custom_exit never runs" in r1["reason"] and "worth_usd" not in r1, r1)
+    check("someone's own file still gets its result, with a note", r2["status"] == "ok" and "custom_exit never runs" in r2.get("exit_note", ""), r2)
     check("the check reads the file from its own folder, never the lab's", any(c[0] == "bt" and c[4] and c[4].startswith(lab.CHECK_DIR) and c[5] for c in calls))
     check("the backtest covers the lab's 45 days to the last day with candles", any(c[0] == "bt" and c[3] == dt.date(2026, 12, 17) and c[2] == dt.date(2026, 11, 2) for c in calls))
     check("the lookahead analysis runs on the same file", any(c[0] == "la" and c[4] and c[4].startswith(lab.CHECK_DIR) for c in calls))

@@ -56,7 +56,9 @@ tradingagentstack.com/submit-strategy/ takes a Freqtrade file or a plain-words d
   only at https://workers.tradingagentstack.com/strategy-lab/intake/<token>.json (or `strategy-lab-futures/`); the server lists
   no folders. A hint, never a record: nothing goes on a board.
 - **Public and free runs** start when the build session commits the file to `strategy-lab/described/` (or `described-futures/`):
-  an open bot like any other from its first run.
+  an open bot like any other from its first run. A file whose timed exit or exit signal is switched off by its own settings isn't
+  started, and its quick check answers with that reason instead of a result (since 2026-12-25). `described/paid.json` names the
+  runs that are owed their 30 days whatever the 45-day backtest says: paid ones, and the free public tests we promised.
 - **Sealed runs** start when their ref is added to `strategy-lab/intake/sealed.json`. Results stay out of `results.json`, the
   trade lists and the curves, and go to `strategy-lab/sealed/<token>.json`. Every sealed run's fingerprint, first day, board and
   account id are public from its first run at `strategy-lab/sealed/registry.json`. A date in `unseal` puts the whole record in
