@@ -24,7 +24,12 @@ QUERIES = ("freqtrade strategies", "freqtrade strategy", "topic:freqtrade", "top
            "freqtrade user_data", "freqtrade bot", "freqtrade futures", "freqtrade in:readme strategies", "IStrategy populate_indicators in:readme",
            # 2026-12-24 (daily scout): the first ten gave 3 repos with three or more new strategies, against 118 on 2026-12-23
            "populate_entry_trend in:readme", "freqtrade strategy backtest results", "freqtrade short strategy", "freqtrade scalping",
-           "freqtrade 策略", "freqtrade стратегия", "estrategia freqtrade", "freqtrade strategies pushed:>2026-09-01", "topic:crypto-trading-bot freqtrade")
+           "freqtrade 策略", "freqtrade стратегия", "estrategia freqtrade", "freqtrade strategies pushed:>2026-09-01", "topic:crypto-trading-bot freqtrade",
+           # 2026-12-25 (daily scout): the list above gave one repo with three or more new strategies, a parameter sweep
+           "freqtrade dca strategy", "freqtrade grid", "freqtrade trailing stop strategy", "freqtrade rsi strategy",
+           "freqtrade ema crossover", "freqtrade supertrend", "freqtrade bollinger", "freqtrade ichimoku", "freqtrade binance futures strategy",
+           "freqtrade estratégia", "freqtrade stratégie", "freqtrade strategie", "freqtrade 전략", "freqtrade ストラテジー",
+           "custom_stoploss populate_exit_trend", "INTERFACE_VERSION = 3 strategy", "topic:algorithmic-trading freqtrade")
 # not collections: Freqtrade itself, its UI and libraries, and lists of links
 SKIP = re.compile(r"^(freqtrade/(freqtrade|frequi|technical|ftui)|ccxt/ccxt)$|awesome|best-of-|^intoApex/", re.I)
 SKIP_WORDS = tuple(w for w in lab.PINNED_SKIP if w != "futures") + ("freqtrade/templates/", "freqtrade/optimize/", "freqtrade/strategy/", "/tests/")
