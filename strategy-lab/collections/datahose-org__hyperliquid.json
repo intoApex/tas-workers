@@ -1,0 +1,13 @@
+{
+ "repo": "datahose-org/hyperliquid",
+ "commit": "fc0a73db6e305f18a517e95223478fbfcb28f3ec",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 2 stars, updated 2026-12-25",
+ "found_by": "find_collections.py"
+}

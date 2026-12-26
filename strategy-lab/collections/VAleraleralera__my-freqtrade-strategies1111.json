@@ -1,0 +1,13 @@
+{
+ "repo": "VAleraleralera/my-freqtrade-strategies1111",
+ "commit": "60ba6ac9a0532119b3d74e3bb3c47f7d8a6475da",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 0 stars, updated 2026-11-22",
+ "found_by": "find_collections.py"
+}

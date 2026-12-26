@@ -1,0 +1,13 @@
+{
+ "repo": "TechBadji/freqtrade",
+ "commit": "dc0aec4bb5348cd0c616b21de9f185a3d005261a",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2026-04-12",
+ "found_by": "find_collections.py"
+}

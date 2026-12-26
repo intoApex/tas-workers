@@ -1,0 +1,13 @@
+{
+ "repo": "Black-J08/freqtrade-config-strategies",
+ "commit": "c3ef1d4c2574ba7606dc36ac2de08983c12cee34",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2022-10-29",
+ "found_by": "find_collections.py"
+}

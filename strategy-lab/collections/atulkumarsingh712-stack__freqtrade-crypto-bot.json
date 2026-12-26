@@ -1,0 +1,13 @@
+{
+ "repo": "atulkumarsingh712-stack/freqtrade-crypto-bot",
+ "commit": "ac750e570200b30d8c04045546259910bc1fb29c",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2026-12-09",
+ "found_by": "find_collections.py"
+}

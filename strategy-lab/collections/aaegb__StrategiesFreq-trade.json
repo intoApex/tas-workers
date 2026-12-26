@@ -1,0 +1,13 @@
+{
+ "repo": "aaegb/StrategiesFreq-trade",
+ "commit": "04d82708697c922bc4acfbbc6cd010b503c280f2",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2024-03-31",
+ "found_by": "find_collections.py"
+}

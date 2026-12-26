@@ -1,0 +1,13 @@
+{
+ "repo": "micheal-donald/akibaCryptobot",
+ "commit": "1b4e63ef48c2ddc877f2a27db7ddbce12c9c1698",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2026-10-10",
+ "found_by": "find_collections.py"
+}

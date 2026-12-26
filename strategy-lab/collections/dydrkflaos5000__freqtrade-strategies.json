@@ -1,0 +1,13 @@
+{
+ "repo": "dydrkflaos5000/freqtrade-strategies",
+ "commit": "78cd00d18eb412a014793c8f15aeb4dab2dd5466",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 0 stars, updated 2026-06-22",
+ "found_by": "find_collections.py"
+}

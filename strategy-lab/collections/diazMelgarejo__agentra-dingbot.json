@@ -1,0 +1,13 @@
+{
+ "repo": "diazMelgarejo/agentra-dingbot",
+ "commit": "9e74f92d21f4ec29a2d466d0fc9d9c318eb9dccb",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2026-12-25",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "iralekseev-hub/freqtrade-bybit-bot",
+ "commit": "f1ae314cf4fd11dcac48466a057fb8c6faf855ef",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 0 stars, updated 2026-11-21",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,13 @@
+{
+ "repo": "ikonclast/bob_der_botmeister",
+ "commit": "da05d31149b2f7577580f600e6bb591310274fe0",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2026-07-16",
+ "found_by": "find_collections.py"
+}

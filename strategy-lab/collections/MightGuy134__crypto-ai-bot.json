@@ -1,0 +1,13 @@
+{
+ "repo": "MightGuy134/crypto-ai-bot",
+ "commit": "c9986b31ab420b1c71665da03a32c234992f8191",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2026-04-20",
+ "found_by": "find_collections.py"
+}

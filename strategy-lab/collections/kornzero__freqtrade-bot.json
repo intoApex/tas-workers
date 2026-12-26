@@ -1,0 +1,13 @@
+{
+ "repo": "kornzero/freqtrade-bot",
+ "commit": "03523341c93270b0e4ba93d101de40131e9669b7",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-26",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2026-05-25",
+ "found_by": "find_collections.py"
+}
