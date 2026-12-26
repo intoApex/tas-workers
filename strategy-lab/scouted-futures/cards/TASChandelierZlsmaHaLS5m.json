@@ -1,0 +1,23 @@
+{
+ "id": "TASChandelierZlsmaHaLS5m",
+ "title": "Chandelier Exit (1, 2) flip with a ZLSMA(50) side check on Heikin Ashi 5m (TradeIQ, tested by Quant Factory)",
+ "source": {
+  "kind": "blog",
+  "url": "https://medium.com/quant-factory/backtesting-popular-strategies-from-youtube-3-2d7a0374ccd7",
+  "author": "TradeIQ (YouTube), via Rick Hardy (Quant Factory)",
+  "note": "Quant Factory's write-up (2022-10-29) states CE ATR 1 x 2, ZLSMA 50, Heikin Ashi 5M, swing stop, ZLSMA-cross target; their 1-year BTC test: -7.2%."
+ },
+ "rules": "Chandelier buy with HA close over ZLSMA(50): long; Chandelier sell under it: short. Long takes profit when the HA close crosses below the ZLSMA (short: above). Stop at the recent swing low (high).",
+ "assumptions": [
+  "Chandelier lookback = ATR period 1, on the close (ours, the common script)",
+  "Swing = lowest low / highest high of the last 10 candles (ours)",
+  "Fills at real prices, signals on Heikin Ashi (ours)",
+  "1x leverage, the Lab's 20 coins"
+ ],
+ "why": "One of the most copied YouTube scalping setups; tested by Quant Factory on one coin, never on 20 coins forward.",
+ "timeframe": "5m",
+ "family": "trend",
+ "expected_trades_30d": 1500,
+ "found": "2026-12-26",
+ "board": "futures"
+}

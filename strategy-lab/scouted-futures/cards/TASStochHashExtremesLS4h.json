@@ -1,0 +1,23 @@
+{
+ "id": "TASStochHashExtremesLS4h",
+ "title": "Stochastic (10, 7, 3) turns under 25 / over 70, out at the opposite extreme, 2.2% stop, 7% target (Hash Capital)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/A5WfhJfe-Stochastic-Hash-Strat-Hash-Capital-Research/",
+  "author": "Hash_Capital",
+  "note": "Open-source script, 2025-11-24; levels 70/25, smooth K 7, D 3, 2.2% stop, 7% target and opposite-extreme exit stated; avoid under 4H."
+ },
+ "rules": "Long when %K crosses above %D with %K < 25; short when %K crosses below %D with %K > 70. Long out when %K >= 70, short out when %K <= 25; stop 2.2%, target 7%.",
+ "assumptions": [
+  "Stochastic length 10, the page's suggestion for crypto 4H (default 16)",
+  "'Crosses up below oversold' read as a %K/%D cross under 25 (ours)",
+  "The 3-bar cooldown is left out (ours)",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "A stochastic reversal with a wide 3:1 target, a shape the Lab's stochastic bots (pullback entries) don't have.",
+ "timeframe": "4h",
+ "family": "mean_reversion",
+ "expected_trades_30d": 60,
+ "found": "2026-12-26",
+ "board": "futures"
+}

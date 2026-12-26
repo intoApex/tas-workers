@@ -1,0 +1,23 @@
+{
+ "id": "TASIchimokuTkChikouLong4h",
+ "title": "Ichimoku TK cross with the lagging span over the cloud, 4h, long only (Bitduke)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/xJZp0Pm1-Ichimoku-Cloud-Strategy-Long-Only-Bitduke",
+  "author": "Bitduke",
+  "note": "Open-source script, 2021-06-29; claims +150% on SOLUSDT in 2021 with 8% max drawdown; the author warns of few trades and per-coin tuning."
+ },
+ "rules": "Buy when Tenkan crosses above Kijun with the lagging span above the cloud. Sell when Tenkan crosses below Kijun or the lagging span drops below the cloud. Stop 2 ATR under the signal close.",
+ "assumptions": [
+  "Ichimoku 9/26/52, 26-candle shift (ours)",
+  "4-hour candles (ours)",
+  "Stop 2 ATR(14) under the signal close (ours; none stated)",
+  "Long only on spot, the Lab's 20 coins"
+ ],
+ "why": "Carried over from Dec 24 and 25 (limits). The Lab's other Ichimoku bot uses four price rules; this one tests the classic TK cross with the lagging-span check.",
+ "timeframe": "4h",
+ "family": "trend",
+ "expected_trades_30d": 35,
+ "found": "2026-12-26",
+ "board": "spot"
+}

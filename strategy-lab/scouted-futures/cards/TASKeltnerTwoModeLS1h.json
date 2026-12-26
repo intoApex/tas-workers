@@ -1,0 +1,24 @@
+{
+ "id": "TASKeltnerTwoModeLS1h",
+ "title": "Keltner Channel, reversal and trend modes, 1.5 ATR stop, 2 ATR target, hourly (adkhomepros)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/OQGzolcI-Keltner-Channel-Strategy",
+  "author": "adkhomepros",
+  "note": "Open-source script, 2025-03-20; both modes, EMA 9/21/50, 1.5 ATR stop and 2 ATR target stated; Keltner and ATR lengths not given."
+ },
+ "rules": "Reversal: close crosses below the lower band = long, above the upper = short, out when the close crosses back over the middle line. Trend: EMA 9 crosses EMA 21 on the side of EMA 50, out on the opposite cross. All trades: stop 1.5 ATR, target 2 ATR.",
+ "assumptions": [
+  "Keltner EMA 20, bands 2 x ATR(10) (TradingView defaults, ours)",
+  "ATR(14) for stop and target (ours)",
+  "Hourly candles (ours; page lists 15m-1D)",
+  "Levels from the signal close (ours)",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "Carried over from Dec 25 (limit). One bot that trades both a band fade and a trend cross; the Lab can see which mode pays through the entry tags.",
+ "timeframe": "1h",
+ "family": "other",
+ "expected_trades_30d": 400,
+ "found": "2026-12-26",
+ "board": "futures"
+}

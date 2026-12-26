@@ -1,0 +1,23 @@
+{
+ "id": "TASHashMomentumAtrLS1h",
+ "title": "13-hour momentum over 2.25 ATR and accelerating, 28 EMA side, 2.2% stop, 2.5R (Hash Capital)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/L6VNlhiV/",
+  "author": "Hash_Capital",
+  "note": "Open-source 'Hash Momentum Strategy', 2025-11-20; momentum 13, threshold 2.25 ATR, EMA 28, stop 2.2%, R:R 2.5 stated; claims 8-15 trades a month on 1H."
+ },
+ "rules": "Long: close - close 13 bars ago > 2.25 ATR, momentum rising, close > EMA 28. Short: the mirror. Stop 2.2%, target 2.5R (5.5%).",
+ "assumptions": [
+  "ATR length 14 (ours)",
+  "Whole trade out at 2.5R instead of 50/40/10% partials (ours)",
+  "6-bar cooldown left out (ours)",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "A volatility-scaled momentum burst entry; the Lab has trend crosses but no 'move bigger than N ATR' trigger.",
+ "timeframe": "1h",
+ "family": "momentum",
+ "expected_trades_30d": 250,
+ "found": "2026-12-26",
+ "board": "futures"
+}

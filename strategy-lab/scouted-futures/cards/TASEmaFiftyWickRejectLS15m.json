@@ -1,0 +1,24 @@
+{
+ "id": "TASEmaFiftyWickRejectLS15m",
+ "title": "50 EMA wick rejection in the 200 EMA trend, 15m, 1 ATR stop, 1.5R (Trade Pro, tested by Quant Factory)",
+ "source": {
+  "kind": "blog",
+  "url": "https://medium.com/quant-factory/backtesting-popular-youtube-strategies-4-4afcc120b916",
+  "author": "Trade Pro (YouTube), via Quant Factory",
+  "note": "Quant Factory's write-up states the 50/200 averages, wick-through-and-close rule, 1 x ATR(14) stop and 1:1.5 target on EURUSD 15M; their 1-year test: -5.2%."
+ },
+ "rules": "Close over EMA 200, a candle wicks below EMA 50 and closes above, the next candle stays above: long. Mirror for shorts. Stop 1 ATR(14), target 1.5R.",
+ "assumptions": [
+  "EMAs of 15m candles (ours; the write-up's labels are unclear)",
+  "'Next candle above' = its low above the EMA 50 (ours)",
+  "Stop from the signal close (ours)",
+  "Crypto instead of EURUSD",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "A pullback-to-the-50 rule taught by a large channel; the Lab's EMA pullback bots use 9/20, not a 50 EMA wick test.",
+ "timeframe": "15m",
+ "family": "trend",
+ "expected_trades_30d": 600,
+ "found": "2026-12-26",
+ "board": "futures"
+}

@@ -1,0 +1,21 @@
+{
+ "id": "TASBollingerBreakoutRsiLS4h",
+ "title": "Bollinger (20, 2) close-out breakout with RSI over/under 50, 2% stop, 2R target (herrieherrie)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/7hTZJcdY-Bollinger-Breakout-Strategy-with-Direction-Control-4H-crypto",
+  "author": "herrieherrie",
+  "note": "Open-source script, 2024-12-03; BB 20/2 SMA, RSI 14 over/under 50, 2% stop, risk/reward 2.0, 4H crypto all stated."
+ },
+ "rules": "Close above the upper band with RSI(14) > 50: long. Close below the lower band with RSI < 50: short. Stop 2%, target 4% (2R). No other exit.",
+ "assumptions": [
+  "Both directions (the script's switch, our choice)",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "A fully stated band breakout; the Lab's breakouts so far are Donchian and squeeze, not a plain close outside the bands.",
+ "timeframe": "4h",
+ "family": "breakout",
+ "expected_trades_30d": 120,
+ "found": "2026-12-26",
+ "board": "futures"
+}
