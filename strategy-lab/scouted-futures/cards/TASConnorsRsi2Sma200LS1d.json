@@ -1,0 +1,22 @@
+{
+ "id": "TASConnorsRsi2Sma200LS1d",
+ "title": "Connors' RSI(2) with the 200-day SMA, long and short, out at the 5-day SMA (Alpha Algo Trading Research)",
+ "found": "2026-12-27",
+ "source": {
+  "kind": "blog",
+  "url": "https://algotr.substack.com/p/this-simple-mean-reversion-strategy",
+  "author": "Alpha Algo Trading Research (Substack), restating Larry Connors",
+  "note": "Post of Mar 4, 2026 with EasyLanguage code: SMA 200 filter, RSI(2) under 10 / over 90, exit through SMA 5, no stop in the original; tested on S&P 500 futures; the VIX-filtered paid version reports profit factor 2.15 to 2.99."
+ },
+ "rules": "Close > SMA(200) and RSI(2) < 10: long. Close < SMA(200) and RSI(2) > 90: short. Long out on close > SMA(5), short out on close < SMA(5), at the next open. Stop 2 ATR(14) from the signal close (ours).",
+ "assumptions": [
+  "2 ATR(14) stop from the signal close (ours; the original has no stop)",
+  "1x leverage and 20 coin perpetuals instead of S&P 500 futures (ours)",
+  "VIX filter of the paid version left out (ours; not stated, no VIX in the Lab)"
+ ],
+ "why": "One of the best-known published mean-reversion rules, never run in the Lab with its SMA 200 filter, SMA 5 exit and shorts.",
+ "timeframe": "1d",
+ "board": "futures",
+ "family": "mean_reversion",
+ "expected_trades_30d": 30
+}

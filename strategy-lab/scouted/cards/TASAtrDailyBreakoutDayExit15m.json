@@ -1,0 +1,23 @@
+{
+ "id": "TASAtrDailyBreakoutDayExit15m",
+ "title": "15m breakout over yesterday's close + 1 daily ATR(5), out at the end of the UTC day (The Cryptonomist)",
+ "found": "2026-12-27",
+ "source": {
+  "kind": "blog",
+  "url": "https://en.cryptonomist.ch/2026/11/16/average-true-range-atr-on-bitcoin-how-to-use-it-in-a-trading-system/",
+  "author": "Amelia Tomasicchio (The Cryptonomist)",
+  "note": "Article, Nov 16, 2026: BTC/USDT, 15m execution with daily levels, base period 5 and factor 1, $1,000 stop on $10,000, positions closed at the session's end; 2018 to Oct 2026 test shown as a chart only."
+ },
+ "rules": "Level = yesterday's daily close + 1 x ATR(5) daily. A 15m close crossing above it: buy at the next open. Sell at 00:00 UTC (exit signal on the 23:45 candle). Stop -10%.",
+ "assumptions": [
+  "Buy-stop order read as a 15m close crossing the level (ours)",
+  "No entry on the day's last candle (ours)",
+  "ATR as a simple 5-day mean of true range (ours; her code's AvgTrueRange)",
+  "Base settings, not the optimised ones the text doesn't give; 20 coins (ours)"
+ ],
+ "why": "A classic volatility breakout with a forced day-end exit, written up this quarter with full base settings.",
+ "timeframe": "15m",
+ "board": "spot",
+ "family": "breakout",
+ "expected_trades_30d": 120
+}

@@ -1,0 +1,21 @@
+{
+ "id": "TASSmaFortyCloseTrend1d",
+ "title": "Daily close over the 40-day SMA, out on a close under it (Rui Carvalho Caseiro)",
+ "found": "2026-12-27",
+ "source": {
+  "kind": "blog",
+  "url": "https://notp1ssed.github.io/portfolio/assets/docs/002_TrendFollowing_Strategy_bitcoin.html",
+  "author": "Rui Carvalho Caseiro (notp1ssed)",
+  "note": "Research write-up, March 17, 2026: BTCUSDT daily SMA filter; 40 days picked from in-sample runs; out of sample 2023 to Feb 2026 they report 56.8% a year vs 55.9% holding, max drawdown -24% vs -50%, 36 trades, no stop."
+ },
+ "rules": "Daily close crosses above SMA(40): buy at the next open. Daily close crosses below SMA(40): sell at the next open. Stop 2 ATR(14) under the signal close (ours).",
+ "assumptions": [
+  "2 ATR(14) stop from the signal close (ours; the source has no stop)",
+  "20 coins and the Lab's sizing instead of BTC with the whole account (ours)"
+ ],
+ "why": "A plain trend filter whose author ran an out-of-sample test with costs and a permutation test; worth seeing on 20 coins.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 30
+}
