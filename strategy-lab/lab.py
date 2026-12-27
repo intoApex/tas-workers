@@ -1782,6 +1782,19 @@ def apply_lookahead(meta, v, detail, days, today, coins=None):
     meta["lookahead_bias"] = v; meta["lookahead_detail"] = dict(detail, window_days=days, coins=coins or len(lab_pairs())) if detail or days else None
     meta["lookahead_checked"] = str(today)
 
+def settle_lookahead(meta, today):
+    """2026-12-27: Freqtrade's warm-up check also reports when an indicator itself uses later candles. When the lookahead
+    check couldn't decide in all its tries, that report settles it: the bot is flagged like any other that uses future
+    data. Three bots built on a cycle length worked out from the whole price history sat in the spot board's top ten that
+    week, because their lookahead check always crashed. On that day 38 of the 39 bots with such a report and a finished
+    lookahead check had failed it; a lookahead check that passed still wins. Returns True if it flagged the bot."""
+    rd = meta.get("recursive_detail") or {}
+    if meta.get("lookahead_bias") is not None or meta.get("lookahead_tries", 0) < LOOKAHEAD_TRIES or not rd.get("indicator_lookahead"): return False
+    was = dict(meta.get("lookahead_detail") or {})
+    meta["lookahead_bias"] = True; meta["lookahead_checked"] = str(today)
+    meta["lookahead_detail"] = dict(was, has_bias="True", undecided=was.get("has_bias"), found_by="recursive-analysis")
+    return True
+
 def apply_warmup(meta, v, detail, today):
     meta["recursive_ok"] = v; meta["recursive_detail"] = detail or None; meta["recursive_checked"] = str(today)
     if v is False and not meta.get("frozen") and set_warmup(meta, (detail or {}).get("startup"), (detail or {}).get("timeframe"), today,
@@ -2130,6 +2143,8 @@ def run_once():
             v, detail = la_run(**args); apply_lookahead(meta, v, detail, days, today); checked += 1
             reg["running"] = None; save_json(REG, reg)
             log("lookahead", n, meta["lookahead_bias"])
+    settled = [n for n, meta in reg["strategies"].items() if settle_lookahead(meta, today)]
+    if settled: save_json(REG, reg); log("lookahead settled by the warm-up check:", *settled)
     results = []
     pairs = json.load(open(CFG))["exchange"]["pair_whitelist"]
     try: costs = realism.cost_model(COST_DIR)

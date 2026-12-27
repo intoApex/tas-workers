@@ -162,6 +162,8 @@ what is missing. The summary counts the copies and the bots ready (`minute_by_mi
     (default 10); the verdict says how many trades it rests on (`trades_checked`) and the minimum used (`min_trades`);
   - a bot that leaves its timeframe to the user is checked on the timeframe its backtest used;
   - a check that ran out of time gets twice as long on 6 coins.
+- **When the lookahead check can't decide** (since 2026-12-27) and the warm-up check reports that the bot's own indicators use later
+  candles, that settles it: the bot is flagged and never ranked (`lookahead_detail.found_by`). A lookahead check that passed still wins.
 - **Grid and DCA bots** are replayed minute by minute when their last run took at most a minute (16 times that as the
   limit; a new one gets the whole limit). One whose last run was already minute by minute, and finished, stays on it
   however long it took (since 2026-12-24; four bots used to change method every day). If a record's replay method changes, its numbers are worked out again once and
