@@ -168,4 +168,20 @@ cmd, to = calls[-1]
 check("la_run passes the timeframe, the trade minimum and the time limit", arg(cmd, "--timeframe") == "5m" and arg(cmd, "--minimum-trade-amount") == "5" and to == 1800, (cmd, to))
 check("a verdict says how many trades it rests on", v is False and d.get("trades_checked") == 7 and d.get("min_trades") == 5, d)
 
+# ---- the warm-up check settles a lookahead check that never decides (2026-12-27) ----
+day = dt.date(2026, 12, 27)
+crash = {"has_bias": "not decided: ValueError: Insufficient data points for FFT: 14. Need at least 150 data points.", "window_days": 95}
+def bot(**kw): return dict({"lookahead_bias": None, "lookahead_tries": lab.LOOKAHEAD_TRIES, "lookahead_detail": dict(crash), "recursive_detail": {"indicator_lookahead": True}}, **kw)
+m = bot()
+check("undecided, and its indicators use later candles: flagged", lab.settle_lookahead(m, day) and m["lookahead_bias"] is True)
+check("it says which check found it, and why the first one couldn't", m["lookahead_detail"] == {"has_bias": "True", "window_days": 95, "undecided": crash["has_bias"], "found_by": "recursive-analysis"}, m["lookahead_detail"])
+m = bot(lookahead_bias=False)
+check("a lookahead check that passed still wins", not lab.settle_lookahead(m, day) and m["lookahead_bias"] is False)
+m = bot(lookahead_tries=lab.LOOKAHEAD_TRIES - 1)
+check("not before the lookahead check has had all its tries", not lab.settle_lookahead(m, day) and m["lookahead_bias"] is None)
+for rd in ({}, None, {"error": "ValueError"}, {"worst_diff_pct": 40.0}):
+    m = bot(recursive_detail=rd)
+    check(f"no such report, no flag ({rd})", not lab.settle_lookahead(m, day) and m["lookahead_bias"] is None)
+check("the daily run settles them before it replays anything", "settle_lookahead(meta, today)" in open(os.path.join(REPO, "strategy-lab", "lab.py")).read().split("def one(item")[0])
+
 print("FAILURES:", 0 if ok else "see above"); sys.exit(0 if ok else 1)
