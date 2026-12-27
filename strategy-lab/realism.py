@@ -620,9 +620,53 @@ def twins(name, s, candles, n=TWINS, day=None):
     if used < 5: return None
     actual = sum(float(t.get("profit_abs") or 0) for t in trades)
     start_bal = float(s.get("starting_balance") or 1000.0)
-    return {"twins": n, "beat_share": round(float((actual > total).mean()), 4),
-            "twin_median": round(float(np.median(total)) / start_bal, 6), "twin_p95": round(float(np.percentile(total, 95)) / start_bal, 6),
-            "trades_used": used}
+    out = {"twins": n, "beat_share": round(float((actual > total).mean()), 4),
+           "twin_median": round(float(np.median(total)) / start_bal, 6), "twin_p95": round(float(np.percentile(total, 95)) / start_bal, 6),
+           "trades_used": used}
+    try: sh = shifted_twins(name, s, candles, n, day)
+    except Exception: sh = None
+    if sh: out["shifted"] = sh
+    return out
+
+
+SHIFT_MIN_DAYS = 14   # a shorter record has too few really different places to slide the trades to
+
+
+def shifted_twins(name, s, candles, n=TWINS, day=None):
+    """The harder luck test (2026-12-27, suggested by readers of our Reddit post). The twins above enter at random minutes
+    spread over the whole record, while a real bot's entries bunch together, often in one crash, so they are too easy to
+    beat. Here each twin keeps the strategy's whole list of trades, with the gaps between them, and slides all of it by one
+    random amount of time. What would run past the end of the record carries on from its start. Only the timing against the
+    market changes. For information: no stage depends on it."""
+    import numpy as np
+    trades = [t for t in s.get("trades") or [] if t.get("close_timestamp") and t.get("open_timestamp")]
+    legs = [(t, candles.m1(t["pair"])) for t in trades]
+    legs = [(t, m) for t, m in legs if m is not None]
+    if len(legs) < 5: return None
+    lo = max([int(s["backtest_start_ts"])] + [int(m[0][0]) for _, m in legs])
+    hi = min([int(s["backtest_end_ts"])] + [int(m[0][-1]) for _, m in legs])
+    span, dayms = hi - lo, 86_400_000
+    if span < SHIFT_MIN_DAYS * dayms: return None
+    legs = [(t, m) for t, m in legs if int(t["open_timestamp"]) >= lo]
+    if len(legs) < 5: return None
+    seed = int(hashlib.sha256(f"shift|{name}|{day or ''}".encode()).hexdigest()[:8], 16)
+    off = np.random.default_rng(seed).integers(dayms, span - dayms, size=n)  # at least a day away from the real timing
+    total = np.zeros(n)
+    for t, (ms, _, _, cl) in legs:
+        dur = min(max(60_000, int(t["close_timestamp"]) - int(t["open_timestamp"])), span - 60_000)
+        at = lambda x: cl[np.clip(np.searchsorted(ms, x, "right") - 1, 0, len(ms) - 1)]
+        t0 = lo + (int(t["open_timestamp"]) - lo + off) % span
+        t1 = t0 + dur
+        grow = np.where(t1 <= hi, at(np.minimum(t1, hi)) / at(t0), at(np.full(n, hi)) / at(t0) * at(np.maximum(lo, t1 - span)) / at(np.full(n, lo)))
+        ret = grow - 1
+        if t.get("is_short"): ret = -ret
+        lev = float(t.get("leverage") or 1.0)
+        fee = (float(t.get("fee_open") or 0) + float(t.get("fee_close") or 0)) * lev
+        total += float(t.get("max_stake_amount") or t.get("stake_amount") or 0.0) * np.maximum(ret * lev - fee, -1.0)
+    actual = sum(float(t.get("profit_abs") or 0) for t, _ in legs)
+    start_bal = float(s.get("starting_balance") or 1000.0)
+    return {"twins": n, "beat_share": round(float((actual > total).mean()), 4), "twin_median": round(float(np.median(total)) / start_bal, 6),
+            "twin_p95": round(float(np.percentile(total, 95)) / start_bal, 6), "trades_used": len(legs)}
 
 
 # ---- 4b. luck adjustment -------------------------------------------------------------------------------------------
