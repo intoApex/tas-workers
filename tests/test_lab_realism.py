@@ -203,5 +203,45 @@ check("a daily strategy needs 15 trades, not 30", realism.stage(b4, (1, 1))[0] =
 b5 = json.loads(json.dumps(base)); b5["realism"]["after_costs"]["profit_total_stressed"] = -0.03; b5["realism"]["holding"]["holding_matched"] = -0.2
 check("down after stressed costs: still testing even though it beats holding", realism.stage(b5, (1, 1))[0] == "testing")
 
+# ---- the harder luck test: the whole list of trades slides together (2026-12-27) ----
+class _Tape:
+    """One coin, 1-minute closes over 30 days: flat, apart from a crash on day 10 and its bounce."""
+    def __init__(self, bounce=True):
+        D = 86_400_000; self.ms = np.arange(0, 30 * D, 60_000, dtype="int64"); cl = np.full(len(self.ms), 100.0)
+        a, b = 10 * 1440, 10 * 1440 + 600
+        cl[a:a + 60] = np.linspace(100, 80, 60); cl[a + 60:b] = np.linspace(80, 100, b - a - 60) if bounce else 80.0
+        if not bounce: cl[b:] = 80.0
+        self.cl = cl
+    def m1(self, pair): return None if pair == "GONE/USDT" else (self.ms, self.cl, self.cl, self.cl)
+def _rec(opens, hold, tape, days=30, pair="BTC/USDT", **k):
+    tr = []
+    for o in opens:
+        i = o // 60_000; j = (o + hold) // 60_000
+        tr.append({"pair": pair, "open_timestamp": o, "close_timestamp": o + hold, "stake_amount": 100.0, "profit_abs": 100.0 * (tape.cl[j] / tape.cl[i] - 1), **k})
+    return {"backtest_start_ts": 0, "backtest_end_ts": days * 86_400_000 - 60_000, "starting_balance": 1000.0, "trades": tr}
+M, D = 60_000, 86_400_000
+tape = _Tape(); dip = 10 * D + 60 * M
+s1 = _rec([dip + k * 5 * M for k in range(10)], 120 * M, tape)
+sh = realism.shifted_twins("Dip", s1, tape, day="d")
+check("ten buys at the bottom of the one crash beat nearly every slide", sh["beat_share"] > 0.97 and sh["trades_used"] == 10, sh)
+check("the same seed gives the same answer", sh == realism.shifted_twins("Dip", s1, tape, day="d"))
+check("twins() carries the harder test next to the old one", realism.twins("Dip", s1, tape, day="d").get("shifted") == sh)
+s2 = _rec([10 * D + k * 5 * M for k in range(10)], 60 * M, tape)
+check("ten buys into the crash lose to nearly every slide", realism.shifted_twins("Early", s2, tape, day="d")["beat_share"] < 0.03)
+flat = _Tape(); flat.cl = np.full(len(flat.ms), 100.0)
+f = realism.shifted_twins("Flat", _rec([k * D for k in range(1, 20)], 2 * D, flat), flat, day="d")
+check("on a flat coin every slide earns nothing, also over the end of the record", f["twin_median"] == 0 and f["twin_p95"] == 0 and f["beat_share"] == 0, f)
+down = _Tape(bounce=False)
+g = realism.shifted_twins("Hold", _rec([M * k for k in range(1, 6)], 29 * D - 10 * M, down), down, day="d")
+check("a trade that runs over the end carries on from the start (a hold of nearly the whole record loses 20% wherever it starts)",
+      abs(g["twin_median"] + 5 * 100 * 0.2 / 1000) < 0.002, g)
+check("a record under 14 days gets no harder test", realism.shifted_twins("Short", _rec([k * D for k in range(1, 8)], D, tape, days=10), tape) is None)
+check("fewer than 5 trades: none", realism.shifted_twins("Few", _rec([D, 2 * D], D, tape), tape) is None)
+check("a coin without candles is left out", realism.shifted_twins("Gone", _rec([k * D for k in range(1, 8)], D, tape, pair="GONE/USDT"), tape) is None)
+sr = realism.shifted_twins("ShortSell", _rec([10 * D + k * M for k in range(10)], 55 * M, tape, is_short=True), tape, day="d")
+check("shorts are slid as shorts", sr["twin_p95"] >= 0, sr)
+b6 = json.loads(json.dumps(base)); b6["realism"]["twins"]["shifted"] = {"beat_share": 0.10}
+check("no stage depends on the harder test", realism.stage(b6, (1, 1))[0] == "candidate")
+
 print("ALL OK" if ok else "FAILED")
 sys.exit(0 if ok else 1)
