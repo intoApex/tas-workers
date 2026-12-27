@@ -1,0 +1,23 @@
+{
+ "id": "TASMaxCloseMidTrail20d1d",
+ "title": "New 20-day closing high, ratcheting stop at the middle of the 20-day range (Zarattini, Pagani, Barbon)",
+ "found": "2026-12-27",
+ "source": {
+  "kind": "paper",
+  "url": "https://www.cxoadvisory.com/technical-trading/crypto-asset-trend-following-strategies/",
+  "author": "Carlo Zarattini, Alberto Pagani and Andrea Barbon (SSRN 5209907), summarised by Steve LeCompte (CXO Advisory)",
+  "note": "Catching Crypto Trends (April 2025): entry on a close above the lookback's highest close, a daily trailing stop at the higher of yesterday's stop and the midpoint of the lookback's highest and lowest close; ensemble of lookbacks 5 to 360 days, 25% vol targeting. Results paywalled on the page we read."
+ },
+ "rules": "Daily close > highest close of the prior 20 days: buy at the next open. Stop = running max since entry of (20-day highest close + 20-day lowest close) / 2; a daily close under it sells at the next open.",
+ "assumptions": [
+  "One 20-day lookback instead of the nine-lookback ensemble (ours)",
+  "Equal stakes instead of 25% volatility targeting with up to 2x (ours)",
+  "Stop checked on daily closes only, no stop inside the day (ours)",
+  "20 coins (ours)"
+ ],
+ "why": "A published, fully stated crypto trend system from a large survivorship-free study; one leg of it on the Lab's coins.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 20
+}
