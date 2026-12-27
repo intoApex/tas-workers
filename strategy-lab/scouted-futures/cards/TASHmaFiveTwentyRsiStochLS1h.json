@@ -1,0 +1,22 @@
+{
+ "id": "TASHmaFiveTwentyRsiStochLS1h",
+ "title": "HMA 5/20 cross with RSI and Stoch RSI filters, 5% trailing stop, 1H (AplusCryptos)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/rXKcOXbw-HMA-Crossover-1H-with-RSI-Stochastic-RSI-and-Trailing-Stop",
+  "author": "AplusCryptos",
+  "note": "Open-source script, 2024-06-25; HMA 5/20, RSI 14 under 45 / over 60, Stoch RSI K under 39 / over 63, 5% trailing stop, 1H."
+ },
+ "rules": "HMA(5) crosses above HMA(20) with RSI(14) < 45 and Stoch RSI %K < 39: long. HMA(5) crosses below HMA(20) with RSI > 60 and %K > 63: short. Only exit: a 5% trailing stop.",
+ "assumptions": [
+  "Stoch RSI on RSI 14 with a 14-candle stochastic, %K smoothed 3 (the page gives only the 3)",
+  "The extra 100-point trail for shorts left out",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "A fast Hull cross taken against short-term RSI extremes; a trailing-stop-only exit is rare in the Lab.",
+ "timeframe": "1h",
+ "family": "momentum",
+ "expected_trades_30d": 60,
+ "found": "2026-12-27",
+ "board": "futures"
+}

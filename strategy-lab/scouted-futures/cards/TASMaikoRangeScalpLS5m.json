@@ -1,0 +1,24 @@
+{
+ "id": "TASMaikoRangeScalpLS5m",
+ "title": "Range scalper: BB 20/2 and RSI 30/70 inside the 96-hour range, 5m (MaikoWillemsen)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/A3xy7WD4-Maiko-Range-Scalper-Sideways-BB-RSI-v4-clean",
+  "author": "MaikoWillemsen",
+  "note": "Open-source script, 2025-08-31; HTF range of 96 candles, BB + RSI 30/70 on a lower timeframe, stop beyond the range with a buffer, mid-band or opposite-band target."
+ },
+ "rules": "Range = highest high and lowest low of the last 96 1h candles. On 5m: low at or under the lower BB(20,2), RSI(14) <= 30 and close inside the range: long; high at or over the upper band, RSI >= 70 inside the range: short. Target: the band's middle line. Stop 0.2% beyond the range edge.",
+ "assumptions": [
+  "Bollinger 20 and 2 (ours)",
+  "RSI 14 (ours)",
+  "0.2% stop buffer (the page: 0.15-0.30% is common)",
+  "Middle-band target of the two offered",
+  "1h range and 5m signals from the page's examples; VWAP filter off"
+ ],
+ "why": "A sideways-market scalper with a structural stop; the Lab's 5m bots are breakouts, not range fades.",
+ "timeframe": "5m",
+ "family": "mean_reversion",
+ "expected_trades_30d": 400,
+ "found": "2026-12-27",
+ "board": "futures"
+}

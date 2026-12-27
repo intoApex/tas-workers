@@ -1,0 +1,22 @@
+{
+ "id": "TASDoubleBollingerRsiLS1h",
+ "title": "Double Bollinger (20/1 and 50/1) breakout with RSI 50, candle stop (tweakerID, after David Hanson)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/Gs8sbyyZ-Double-Bollinger-Strategy/",
+  "author": "tweakerID",
+  "note": "Open-source script, 2021-07-26, adapted from David Hanson's 'Bitcoin Trading Strategies'; bands, RSI, candle stop and exit stated."
+ },
+ "rules": "First close above the upper band of both BB(20,1) and BB(50,1) with RSI(14) > 50: long; first close below both lower bands with RSI < 50: short. Stop: the signal candle's low (high). Long out on a close under the fast upper band; short on a close over the fast lower band.",
+ "assumptions": [
+  "'Fast band, then slow band' read as the first close above both",
+  "1h, which the page says works better than its 1m/5m default",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "A tight-band breakout with a one-candle stop, from a crypto trading book; different from the Lab's Donchian and squeeze breakouts.",
+ "timeframe": "1h",
+ "family": "breakout",
+ "expected_trades_30d": 150,
+ "found": "2026-12-27",
+ "board": "futures"
+}

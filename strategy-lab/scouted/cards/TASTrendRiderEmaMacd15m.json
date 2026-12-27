@@ -1,0 +1,22 @@
+{
+ "id": "TASTrendRiderEmaMacd15m",
+ "title": "EMA 8/21 with MACD and RSI < 70, 3% stop, 1% trail, stepped targets (trendrider)",
+ "source": {
+  "kind": "blog",
+  "url": "https://dev.to/trendrider/how-i-built-a-profitable-crypto-trading-bot-with-freqtrade-and-bybit-5g6a",
+  "author": "Gennady (trendrider)",
+  "note": "dev.to post, 2026-03-31; Freqtrade settings stated (stoploss -3%, trail 1%, ROI 5/2.5/1%); claims 67.9% wins in a 2025 backtest; no timeframe."
+ },
+ "rules": "Buy while EMA(8) > EMA(21), MACD(12,26,9) line > signal and RSI(14) < 70. Exits: -3% stop, 1% trailing stop once in profit, ROI 5% / 2.5% after 30 min / 1% after 60 min.",
+ "assumptions": [
+  "15m candles (ours; the post gives none)",
+  "The trail as Freqtrade reads the post's settings",
+  "1x spot, the Lab's sizing, 20 coins"
+ ],
+ "why": "A published Freqtrade bot with a stated win-rate claim; a quick-target trend rider the Lab can check forward.",
+ "timeframe": "15m",
+ "family": "momentum",
+ "expected_trades_30d": 400,
+ "found": "2026-12-27",
+ "board": "spot"
+}

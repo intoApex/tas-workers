@@ -1,0 +1,13 @@
+{
+ "repo": "rushilkag/open-trading-desk",
+ "commit": "593c262d934d1e9752247227fcf8b95827cc62e2",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-27",
+ "why": "1 strategies the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2026-12-25",
+ "found_by": "find_collections.py"
+}

@@ -1,0 +1,23 @@
+{
+ "id": "TASIchimokuEmaRsiAtrLS1h",
+ "title": "Ichimoku TK cross with EMA 200, cloud, Chikou and RSI 55/45, 2 ATR trail, 3 ATR target",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://de.tradingview.com/script/jmEkrmaT-Ichimoku-EMA-RSI-Enhanced/",
+  "author": "author not shown on the page",
+  "note": "Open-source script 'Ichimoku + EMA + RSI [Enhanced]'; 9/26/52/26, EMA 200, RSI 14 at 55/45, ATR 14 with a 2x trail and 3x target, 1H-daily."
+ },
+ "rules": "Tenkan(9) crosses above Kijun(26), close above EMA 200 and the cloud, RSI(14) > 55, close above the close 26 candles back: long. Short the mirror with RSI < 45. Out on a close through the cloud, the opposite TK cross, 3 ATR(14) from entry, or a stop 2 ATR behind the best price.",
+ "assumptions": [
+  "The 2 ATR trail measured from the best price since entry, with the signal candle's ATR",
+  "The 3-candle gap between trades left out",
+  "1h of the page's 1H/4H/daily",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "A fully stated multi-filter Ichimoku with both sides; the Lab's Ichimoku bots are long-only 4h on spot.",
+ "timeframe": "1h",
+ "family": "trend",
+ "expected_trades_30d": 30,
+ "found": "2026-12-27",
+ "board": "futures"
+}

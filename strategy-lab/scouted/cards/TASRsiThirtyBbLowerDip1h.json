@@ -1,0 +1,21 @@
+{
+ "id": "TASRsiThirtyBbLowerDip1h",
+ "title": "RSI under 30 at the lower Bollinger Band, out at RSI 70 or the upper band, 2% stop (Market Masters)",
+ "source": {
+  "kind": "blog",
+  "url": "https://dev.to/marketmastersai/algorithmic-trading-in-crypto-a-simple-python-mean-reversion-strategy-that-works-1bk5",
+  "author": "Market Masters (marketmastersai)",
+  "note": "dev.to post with Python code; BTC/USDT 1h; claims 187 trades, 62% wins and +42% on BTC in 2025. Its code reads a six-week window and same-candle signals, so the claim is untested here."
+ },
+ "rules": "RSI(14) < 30 and close < lower BB(20,2) x 1.01: buy. Sell when RSI > 70 or close > upper band, or at -2%.",
+ "assumptions": [
+  "None of the settings are ours; the prose's upper-band exit is kept although its code sample drops it",
+  "1x spot, the Lab's sizing, 20 coins"
+ ],
+ "why": "A viral-style claim with fully stated rules; worth testing on 20 coins with real fills.",
+ "timeframe": "1h",
+ "family": "mean_reversion",
+ "expected_trades_30d": 60,
+ "found": "2026-12-27",
+ "board": "spot"
+}

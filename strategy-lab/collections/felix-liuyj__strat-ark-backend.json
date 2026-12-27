@@ -1,0 +1,13 @@
+{
+ "repo": "felix-liuyj/strat-ark-backend",
+ "commit": "f8e6bfc15f6276234d6c010c9eaac450fb852375",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-27",
+ "why": "3 strategies the Lab didn't have (3 spot, 0 leverage), 1 stars, updated 2026-12-27",
+ "found_by": "find_collections.py"
+}

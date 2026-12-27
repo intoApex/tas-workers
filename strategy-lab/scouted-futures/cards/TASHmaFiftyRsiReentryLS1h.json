@@ -1,0 +1,22 @@
+{
+ "id": "TASHmaFiftyRsiReentryLS1h",
+ "title": "HMA 50 trend with RSI 30/70 re-entries, 2 ATR stop (Owl of Profit)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/3CWWKnqx-HMA-RSI-Owl-of-Profit",
+  "author": "Owl of Profit",
+  "note": "Open-source script; HMA 50, RSI 14 with 30/70 entries and exits stated; no stop or timeframe."
+ },
+ "rules": "Close above HMA(50) and RSI(14) crosses up through 30: long. Close below HMA and RSI crosses down through 70: short. Long out on RSI crossing below 70 or close under the HMA; short the mirror. Stop 2 ATR(14) from the signal close.",
+ "assumptions": [
+  "1h candles (ours)",
+  "Stop 2 x ATR(14) beyond the signal close (ours; the page has no stop)",
+  "1x leverage, the Lab's sizing"
+ ],
+ "why": "Logged twice as buildable but over the TradingView limit; a trend filter with RSI re-entries the Lab doesn't run yet.",
+ "timeframe": "1h",
+ "family": "momentum",
+ "expected_trades_30d": 90,
+ "found": "2026-12-27",
+ "board": "futures"
+}

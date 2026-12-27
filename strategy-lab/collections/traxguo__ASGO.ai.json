@@ -1,0 +1,13 @@
+{
+ "repo": "traxguo/ASGO.ai",
+ "commit": "340158c695141fd3bb9f5def12ded1b8bf1128ae",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-27",
+ "why": "1 strategies the Lab didn't have (0 spot, 1 leverage), 0 stars, updated 2026-12-27",
+ "found_by": "find_collections.py"
+}
