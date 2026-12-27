@@ -1,0 +1,13 @@
+{
+ "repo": "modster/freqtrade-macd",
+ "commit": "d6d3bc7990ea49c95bc54ad26c5d3d17ffe6ac7d",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-27",
+ "why": "1 strategy the Lab didn't have (1 spot, 0 leverage), 0 stars, updated 2023-02-26",
+ "found_by": "find_collections.py"
+}
