@@ -74,6 +74,7 @@ GATE_BETWEEN = os.environ.get("LAB_GATE_BETWEEN", "1") != "0"
 GATE_FRESH_DAYS = 7     # a waiting file's backtest is run again after this many days
 GATE_TRIES = 2          # tries for a file whose backtest was killed (out of memory, or the lab stopped)
 GATE_SOURCES = 25       # collections read per round, so a long list of new ones doesn't hold the checks up
+NAMES_ROUND = 1         # see reread_same_names
 PARKED_PER_DAY = int(os.environ.get("LAB_PARKED_PER_DAY", "200"))
 RUN_ROOM = int(os.environ.get("LAB_RUN_ROOM", "6600"))
 ROOM_TIGHT = 10
@@ -101,6 +102,53 @@ def code_key(raw, classes):
     t = re.sub(rb"#[^\n]*", b"", raw)
     for c in sorted(classes, key=len, reverse=True): t = re.sub(rb"\b" + re.escape(c.encode()) + rb"\b", b"X", t)
     return hashlib.sha256(re.sub(rb"\s+", b"", t)).hexdigest()
+
+def rename_classes(raw, names):
+    """The file with these strategy classes called something else: {old: new}. Only the class statement and the places the code
+    uses the class by name change; attributes (ta.EMA), strings and comments stay. None if the result isn't what was asked for."""
+    try: tree = ast.parse(raw)
+    except (SyntaxError, ValueError): return None
+    lines, at = raw.splitlines(keepends=True), []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ClassDef) and n.name in names:
+            m = re.compile(rb"class\s+" + re.escape(n.name.encode()) + rb"\b").search(lines[n.lineno - 1], n.col_offset)
+            if not m: return None
+            at.append((n.lineno, m.end() - len(n.name.encode()), n.name))
+        elif isinstance(n, ast.Name) and n.id in names: at.append((n.lineno, n.col_offset, n.id))
+    for line, col, old in sorted(set(at), reverse=True):
+        b = lines[line - 1]; o = old.encode()
+        if b[col:col + len(o)] != o: return None
+        lines[line - 1] = b[:col] + names[old].encode() + b[col + len(o):]
+    out = b"".join(lines)
+    try: left = {n.name for n in ast.walk(ast.parse(out)) if isinstance(n, ast.ClassDef)}
+    except (SyntaxError, ValueError): return None
+    return out if set(names.values()) <= left and not left & set(names) else None
+
+def own_names(repo, classes, have):
+    """A free name for each class whose name is taken: <Name>_by_<GitHub name>, with a number if that is taken too."""
+    who, out, used = re.sub(r"[^A-Za-z0-9]", "", repo.split("/")[0]) or "github", {}, set(have) | set(classes)
+    for c in classes:
+        if c not in have: continue
+        n, k = f"{c}_by_{who}", 2
+        while n in used: n, k = f"{c}_by_{who}_{k}", k + 1
+        out[c] = n; used.add(n)
+    return out
+
+def reread_same_names(reg):
+    """Once (2026-12-29): files refused only because a bot with the same class name was here already. On Dec 28 that was 4,329
+    files, and 713 of them hold code the Lab has never run. Their refusals are dropped and their repos read again, GATE_SOURCES a
+    round; a file that is here already, or was refused for another reason, is passed over."""
+    if reg.get("names_round", 0) >= NAMES_ROUND: return 0
+    reg["names_round"] = NAMES_ROUND; rejected = reg.setdefault("rejected", {}); again = set()
+    pinned = {r + "@" + c for r, c, *_ in PINNED}
+    for label in [k for k, v in rejected.items() if v.startswith("a strategy with the same name")]:
+        key = label.split(":", 1)[0]
+        if key in pinned: continue  # the first nine sources go straight on the board, so they keep their old answer
+        rejected.pop(label); again.add(key)
+    reg["reread"] = sorted(set(reg.get("reread") or []) | again)
+    reg["pinned_done"] = [k for k in reg.get("pinned_done") or [] if k not in again]
+    if again: log("same names:", len(again), "repos will be read again")
+    return len(again)
 
 def code_keys(reg):
     """The key of every strategy file here or queued, built once and then kept up to date."""
@@ -747,14 +795,14 @@ def fetch_pinned(reg, pinned=True, collections=None):
     already and its code isn't a copy of one here. Collections from strategy-lab/collections/ wait in the queue (2026-12-21)."""
     done = reg.setdefault("pinned_done", []); rejected = reg.setdefault("rejected", {})
     have = set(class_files()) | set(reg.get("queued_classes") or [])
-    ck = code_keys(reg)
+    ck = code_keys(reg); known = set(reg["files"].values()) | {i.get("label") for i in (reg.get("queue") or {}).values()}
     srcs = [(r, c, f, x, "pinned") for r, c, f, x in (PINNED if pinned and not FUT else [])]
     if collections is None: collections = [c for c in load_collections() if c[4] in ("both", "futures" if FUT else "spot")]
     srcs += collections  # between the runs, gate_round reads the new ones; the daily run then only its own pinned sources
     for repo, sha, folders, extra, board in srcs:
         key = repo + "@" + sha
         # Done means its files were actually read: a source marked done with nothing admitted and nothing refused is fetched again.
-        if key in done and any(v.startswith(key + ":") for v in list(reg["files"].values()) + list(rejected)): continue
+        if key in done and key not in (reg.get("reread") or []) and any(v.startswith(key + ":") for v in list(reg["files"].values()) + list(rejected)): continue
         try:
             req = urllib.request.Request(f"https://codeload.github.com/{repo}/zip/{sha}", headers={"User-Agent": "TradingAgentStack-strategy-lab/1.0"})
             z = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(req, timeout=120).read()))
@@ -771,10 +819,16 @@ def fetch_pinned(reg, pinned=True, collections=None):
             if b"IStrategy" not in raw: continue
             if board != "pinned" and bool(_SHORTS.search(raw)) != FUT: continue  # each file to the board it can run on
             label = key + ":" + rel
-            why, classes = admit(raw.decode("utf-8", "replace"), extra)
-            if not why and have & set(classes): why = "a strategy with the same name is already in the lab (" + sorted(have & set(classes))[0] + ")"
+            if label in known or label in rejected: continue  # read before
+            why, classes = admit(raw.decode("utf-8", "replace"), extra); was = None
             k = code_key(raw, classes) if not why else None
             if k and k in ck: why = "the same code as " + ck[k] + ", already here"
+            if not why and have & set(classes):  # the name is taken by other code (2026-12-29): it runs under a name of its own
+                names_ = own_names(repo, classes, have) if board != "pinned" else {}
+                new = rename_classes(raw, names_) if names_ else None
+                if new is None or admit(new.decode("utf-8", "replace"), extra) != (None, [names_.get(c, c) for c in classes]):
+                    why = "a strategy with the same name is already in the lab (" + sorted(have & set(classes))[0] + ")"
+                else: was = {names_[c]: {"class": c, "sha256": hashlib.sha256(raw).hexdigest()} for c in names_}; raw = new; classes = [names_.get(c, c) for c in classes]
             if why: rejected[label] = why; continue
             name = re.sub(r"[^A-Za-z0-9_]", "_", repo) + "__" + re.sub(r"[^A-Za-z0-9_.]", "_", os.path.basename(rel))
             if board == "pinned":
@@ -782,7 +836,10 @@ def fetch_pinned(reg, pinned=True, collections=None):
                 if os.path.exists(dest): continue
                 open(dest, "wb").write(raw); reg["files"][name] = label
             else:  # a collection from strategy-lab/collections/: queued, started COLLECTION_PER_DAY a run
-                if os.path.exists(os.path.join(UD, "strategies", name)) or name in reg.setdefault("queue", {}): continue
+                if os.path.exists(os.path.join(UD, "strategies", name)) or name in reg.setdefault("queue", {}):
+                    # two files of one repo with the same file name in different folders: until 2026-12-29 the second was lost without a word
+                    name = name[:-3] + "__" + hashlib.sha256(rel.encode()).hexdigest()[:8] + ".py"
+                if was: reg.setdefault("renamed", {}).update(was)
                 os.makedirs(os.path.join(UD, "queue"), exist_ok=True)
                 open(os.path.join(UD, "queue", name), "wb").write(raw)
                 reg["queue"][name] = {"label": label, "queued": str(dt.date.today()), "priority": _PRIORITY.get(key, 0), "classes": classes}
@@ -791,6 +848,7 @@ def fetch_pinned(reg, pinned=True, collections=None):
         if not seen:
             log("pinned source had no files in the listed folders, will retry next run:", key); continue
         if key not in done: done.append(key)
+        if key in (reg.get("reread") or []): reg["reread"].remove(key)
         log("pinned source", key, "files read", seen, "admitted", added)
 
 def gate_jobs(reg, today):
@@ -850,6 +908,7 @@ def gate_round(deadline):
     reg = load_reg()
     if not reg.get("data_through"): return False  # no candles yet: the first daily run comes first
     today = dt.datetime.utcnow().date(); end = check_end(reg)
+    reread_same_names(reg)
     tried = reg.setdefault("source_tried", {})  # one that can't be fetched is tried once a day
     fresh = [c for c in new_collections(reg) if tried.get(c[0] + "@" + c[1]) != str(today)][:GATE_SOURCES]
     if fresh:
@@ -2173,6 +2232,7 @@ def run_once():
         added = dt.date.fromisoformat(meta["added"]); days = (today - added).days
         r = {"strategy": n, "source": meta.get("source"), "added": meta["added"], "days_live": days, "lookahead_bias": meta.get("lookahead_bias"),
              "recursive_ok": meta.get("recursive_ok"), "code_sha256": hashes.get(meta.get("file") or "")}
+        if n in (reg.get("renamed") or {}): r["renamed_from"] = reg["renamed"][n]  # {class, sha256}: its author's class name and file (2026-12-29)
         if meta.get("recursive_detail"): r["recursive_detail"] = meta["recursive_detail"]
         if meta.get("warmup"): r["warmup"] = meta["warmup"]  # 2026-12-22: replayed with as many candles as a live bot has
         if meta.get("lookahead_detail"): r["lookahead_detail"] = meta["lookahead_detail"]  # 2026-12-06: why a check is undecided, for the site
@@ -2197,7 +2257,7 @@ def run_once():
             p = prev.get(n) or {}
             if today < dt.date.fromisoformat(pk["retest_on"]):
                 out = {k: v for k, v in p.items() if k not in ("seconds", "_retry")} if p.get("status") == "ok" else dict(r, status="ok")
-                out.update({k: r[k] for k in ("source", "lookahead_bias", "recursive_ok", "code_sha256", "inside", "scout",
+                out.update({k: r[k] for k in ("source", "lookahead_bias", "recursive_ok", "code_sha256", "renamed_from", "inside", "scout",
                                               "lookahead_detail", "recursive_detail", "earlier_records") if k in r})
                 out["parked"] = pk
                 if pk.get("kind") == "backtest": out["days_live"] = 0; out.pop("live", None)
@@ -2249,7 +2309,7 @@ def run_once():
         p = prev.get(n) or {}
         if fz and p.get("status") == "ok" and p.get("live"):  # frozen: its last record stays, as published (2026-12-20)
             out = {k: v for k, v in p.items() if k not in ("seconds", "_retry")}
-            out.update({k: r[k] for k in ("source", "lookahead_bias", "recursive_ok", "code_sha256", "inside", "scout", "lookahead_detail", "recursive_detail") if k in r})
+            out.update({k: r[k] for k in ("source", "lookahead_bias", "recursive_ok", "code_sha256", "renamed_from", "inside", "scout", "lookahead_detail", "recursive_detail") if k in r})
             out["frozen"] = fz
             st, c = frozen_stats(n, today)
             with lock:
