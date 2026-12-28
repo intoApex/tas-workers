@@ -695,6 +695,12 @@ def daily_stats(hours, eq):
 #    a tail of steady losers below the median cannot widen it;
 #  - it is never below the noise a Sharpe ratio measured on that many days has anyway (1 / sqrt(days - 1));
 #  - strategies whose daily returns move together (correlation of at least LUCK_SAME) count as one try.
+# Each record against the luck of its own length (2026-12-29). The spread above is measured on the shortest record's days, and
+# with new bots joining every day that window stays near 20 to 27 days for good. Every bot was held to that bar, however long its
+# own record: about 0.53 a day, a yearly Sharpe ratio of 10. In a simulation (160 bots, one with a true yearly Sharpe ratio of 4 and
+# 1,400 days of record) that one passed 0 times in 60, so nothing could ever become Proven. The noise in a Sharpe ratio shrinks
+# with the days behind it, so the bar now does too (luck_bar_at): the part of the spread that is noise is taken at the record's
+# own length, any real spread between the strategies stays as measured. A shorter record faces a higher bar than before.
 LUCK_MIN_DAYS = 20   # a shorter record is counted as tried, but is too noisy to measure the spread with
 LUCK_SAME = 0.98     # daily-return correlation at which two strategies are the same try (a clone, a leverage variant)
 
@@ -729,6 +735,12 @@ def luck_bar(stats):
                  "noise_floor": round(noise, 5)}
 
 
+def luck_bar_at(info, days):
+    """The luck bar for a record of `days` days: luck_bar's spread with its noise taken at that length instead of the window's."""
+    real = max(info["spread"] ** 2 - info["noise_floor"] ** 2, 0.0)
+    return math.sqrt(real + 1 / max(days - 1, 1)) * _expected_max(max(info["distinct_tries"], 2))
+
+
 def deflated_sharpe(stats):
     """({name: probability that its Sharpe ratio is above the best one expected by luck among all tried}, that best
     Sharpe ratio expected by luck, the number of strategies tried, how the bar was worked out)."""
@@ -742,7 +754,7 @@ def deflated_sharpe(stats):
         sr, T = v["sr"], v["days"]
         den = 1 - v["skew"] * sr + (v["kurt"] - 1) / 4 * sr * sr
         if den <= 0 or T < 2: continue
-        out[k] = round(nd.cdf((sr - sr0) * math.sqrt(T - 1) / math.sqrt(den)), 4)
+        out[k] = round(nd.cdf((sr - luck_bar_at(info, T)) * math.sqrt(T - 1) / math.sqrt(den)), 4)
     return out, round(sr0, 5), N, info
 
 

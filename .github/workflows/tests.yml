@@ -1,0 +1,27 @@
+# Every check in tests/ on each pull request and on main (2026-12-29). The server picks up main within ten minutes and the Lab
+# loads new code by itself, so until now nothing stood between a broken change and the daily run but whoever remembered to run them.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -q numpy pandas pyarrow cryptography pyyaml
+      - name: Every file compiles
+        run: python3 -m compileall -q strategy-lab runner hlrec ideas dispatch funding vaults hyperliquid polymarket bybit okx dhedge common
+      - name: Every check
+        run: |
+          bad=0
+          for t in tests/test_*.py; do
+            if python3 "$t" > out.txt 2>&1; then echo "ok    $t"; else bad=1; echo "FAIL  $t"; tail -40 out.txt; fi
+          done
+          exit $bad
