@@ -1,0 +1,63 @@
+# Pilot, 2026-12-29: tests the Lab's public strategies on every year since their authors last changed them (since/since.py).
+# Runs only when since/plan.json on this branch changes. The results are encrypted for the maintainer (since/results.crt).
+name: Since published (pilot)
+on:
+  push:
+    branches: ["pilot/since-published"]
+    paths: ["since/plan.json"]
+permissions:
+  contents: read
+env:
+  IMAGE: freqtradeorg/freqtrade:2026.10
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: |
+          echo "shards=$(python3 -c 'import json; print(list(range(json.load(open("since/plan.json"))["shards"])))')" >> "$GITHUB_OUTPUT"
+          python3 -c 'import json; n=json.load(open("since/plan.json"))["bots"]; b=json.load(open("since/bots.json")); s=max(1,len(b)//n); json.dump(b[::s][:n] if n<len(b) else b, open("since/chosen.json","w")); print(len(b),"known;",n,"wanted")'
+      - run: python3 since/since.py dates since/chosen.json since/dates.json
+      - uses: actions/cache@v4
+        id: candles
+        with:
+          path: ud/data
+          key: candles-2026-11-v1
+      - if: steps.candles.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ud
+          docker run --rm --user 0 -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" --entrypoint python "$IMAGE" -u /since/since.py data /freqtrade/user_data
+          sudo chown -R "$USER" ud; du -sh ud/data
+      - uses: actions/upload-artifact@v4
+        with: {name: chosen, path: "since/*.json", retention-days: 3}
+      - name: The Lab's own status (public files)
+        run: |
+          mkdir -p st; for f in strategy-lab/status strategy-lab/not-admitted strategy-lab/queue strategy-lab-futures/status strategy-lab-futures/not-admitted strategy-lab-futures/queue runner/status hl-recorder/status deploy ideas/screen data-tracks-dispatch; do
+            curl -sf --max-time 60 -A "TradingAgentStack audit" "https://workers.tradingagentstack.com/$f.json" -o "st/$(echo $f | tr / _).json" || echo "no $f"; done; ls -la st; tar czf st.tgz st
+      - uses: actions/upload-artifact@v4
+        with: {name: status, path: st.tgz, retention-days: 3}
+  years:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.prepare.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: chosen, path: since}
+      - uses: actions/cache/restore@v4
+        with: {path: ud/data, key: candles-2026-11-v1, fail-on-cache-miss: true}
+      - run: |
+          mkdir -p out
+          docker run --rm --user 0 -v "$PWD/strategy-lab:/app:ro" -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" -v "$PWD/out:/out" --entrypoint python "$IMAGE" \
+            -u /since/since.py run /since/chosen.json /since/dates.json /out/s.json.gz ${{ matrix.shard }} $(python3 -c 'import json; print(json.load(open("since/plan.json"))["shards"])')
+          openssl smime -encrypt -aes256 -binary -outform DER -in out/s.json.gz -out "s${{ matrix.shard }}.p7m" since/results.crt
+      - uses: actions/upload-artifact@v4
+        with: {name: "years-${{ matrix.shard }}", path: "s${{ matrix.shard }}.p7m", retention-days: 7}
