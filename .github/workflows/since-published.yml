@@ -61,3 +61,20 @@ jobs:
           openssl smime -encrypt -aes256 -binary -outform DER -in out/s.json.gz -out "s${{ matrix.shard }}.p7m" since/results.crt
       - uses: actions/upload-artifact@v4
         with: {name: "years-${{ matrix.shard }}", path: "s${{ matrix.shard }}.p7m", retention-days: 7}
+  collect:   # its own job, so the one that may write to the repo never runs strategy code
+    needs: years
+    if: always() && needs.years.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: out, merge-multiple: true}
+      - name: Put the encrypted results, the dates and the status files on the pilot/since-results branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd out && rm -rf .git && ls -la && git init -q -b results && git add -A
+          git -c user.name=intoApex -c user.email=271964368+intoApex@users.noreply.github.com commit -q -m "Pilot results, run ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" results:pilot/since-results
