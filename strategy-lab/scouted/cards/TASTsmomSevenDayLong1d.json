@@ -1,0 +1,22 @@
+{
+ "id": "TASTsmomSevenDayLong1d",
+ "title": "Hold only after a positive 7-day return (F1DevBin H-014)",
+ "found": "2026-12-28",
+ "source": {
+  "kind": "repo",
+  "url": "https://github.com/f1devbin/Crypto-Research-Labs",
+  "author": "F1DevBin",
+  "note": "hypotheses/H-014.yaml (MIT, registered 2026-10-14): 7-day time-series momentum, long or flat, on BTC/ETH/SOL; marked weak."
+ },
+ "rules": "Close above the close 7 days earlier: hold (buy). Not above: sell. Stop 15%.",
+ "assumptions": [
+  "The Lab's 20 coins instead of BTC, ETH and SOL",
+  "A 15% stop (none in the hypothesis)",
+  "Lab fees and sizing (5 slots, equal stakes)"
+ ],
+ "why": "The shortest time-series momentum test in the academic crypto literature; C01Tsmom1d already runs a 21-day lookback, so this is a different test.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "momentum",
+ "expected_trades_30d": 60
+}

@@ -1,0 +1,23 @@
+{
+ "id": "TASRsiMacdMidlineLong1h",
+ "title": "RSI and MACD agree at the RSI midline, 3% target, 1.5% stop (agrothe)",
+ "found": "2026-12-28",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/m99D8MgQ-RSI-MACD-Long-Only-Strategy",
+  "author": "agrothe",
+  "note": "Open-source long-only script (Aug 2025); defaults midline 50, TP 3%, SL 1.5%; no results claimed."
+ },
+ "rules": "Buy when RSI(14) crosses above 50 with MACD above signal, or MACD crosses above signal with RSI at or above 50. Sell when RSI crosses below 50 or MACD crosses below signal with histogram <= 0. Target +3%, stop -1.5%.",
+ "assumptions": [
+  "RSI 14 (Wilder) and MACD 12/26/9 (inputs listed without defaults)",
+  "Optional filters off",
+  "1-hour candles (no timeframe given)",
+  "The Lab's 20 coins, 5 slots, equal stakes"
+ ],
+ "why": "The most common indicator pair, written as a clean either-or entry with a tight fixed stop and target.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "momentum",
+ "expected_trades_30d": 150
+}

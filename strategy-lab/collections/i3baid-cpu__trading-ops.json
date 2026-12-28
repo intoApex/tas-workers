@@ -1,0 +1,13 @@
+{
+ "repo": "i3baid-cpu/trading-ops",
+ "commit": "2e34d166bd9a898b421d28d398bad608fb03bcff",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-28",
+ "why": "6 strategies the Lab didn't have (6 spot, 0 leverage), 0 stars, updated 2026-12-28",
+ "found_by": "find_collections.py"
+}

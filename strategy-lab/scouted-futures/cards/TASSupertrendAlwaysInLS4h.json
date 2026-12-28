@@ -1,0 +1,23 @@
+{
+ "id": "TASSupertrendAlwaysInLS4h",
+ "title": "Supertrend (10, 3) always in, flip to flip, long and short (KivancOzbilgic, tested on HackerNoon)",
+ "found": "2026-12-28",
+ "source": {
+  "kind": "blog",
+  "url": "https://hackernoon.com/the-truth-about-tradingviews-supertrend-strategy-after-67-years-of-backtesting",
+  "author": "Truong Pham (testing KivancOzbilgic's script)",
+  "note": "Gold 4h, Jan 2020 to Sep 2026: 267 trades, profit factor 1.97 after spread and commission; weaker on other timeframes and on NZDUSD."
+ },
+ "rules": "Close crosses above the Supertrend (ATR 10, x3, hl2): long. Crosses below: short. Each flip closes the open trade and opens the other side. No stop or target.",
+ "assumptions": [
+  "The Lab's 20 coin perpetuals instead of gold",
+  "4-hour candles (the best tested timeframe)",
+  "1x leverage",
+  "-99% placeholder stop (the rule has none)"
+ ],
+ "why": "The most-used TradingView strategy script, with a long published test; TvSupertrend1h runs it on spot 1h long only, this is 4h with shorts.",
+ "timeframe": "4h",
+ "board": "futures",
+ "family": "trend",
+ "expected_trades_30d": 60
+}

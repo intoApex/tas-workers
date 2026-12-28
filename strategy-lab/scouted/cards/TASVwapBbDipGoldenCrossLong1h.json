@@ -1,0 +1,24 @@
+{
+ "id": "TASVwapBbDipGoldenCrossLong1h",
+ "title": "Dip under the lower Bollinger band, back above VWAP, 50 EMA over 200 (SoftKill21)",
+ "found": "2026-12-28",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/6pBOpP3o-Long-only-strategy-VWAP-with-BB-and-Golden-Cross-EMA50-200",
+  "author": "SoftKill21",
+  "note": "Open-source long-only script (Nov 2020), built for stocks on 1h and up; default stop 1%; no results claimed."
+ },
+ "rules": "EMA 50 above EMA 200, close above the day's VWAP, and a low under the lower Bollinger band (20, 2) in the last 10 candles: buy. Close above the upper band: sell. Stop 1%.",
+ "assumptions": [
+  "Bollinger 20 and 2 (none given)",
+  "VWAP restarts each UTC day",
+  "A dip = the candle low under the lower band",
+  "1-hour candles (page: 1h and up)",
+  "The Lab's 20 coins, 5 slots, equal stakes"
+ ],
+ "why": "A dip-in-an-uptrend rule with a VWAP reclaim, from stock trading, tried on crypto.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "mean_reversion",
+ "expected_trades_30d": 40
+}

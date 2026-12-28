@@ -1,0 +1,24 @@
+{
+ "id": "TASMaxTenThreeNightsLong1h",
+ "title": "10-day-high coins held on Friday, Monday and Tuesday nights (Quantpedia MAX(10))",
+ "found": "2026-12-28",
+ "source": {
+  "kind": "blog",
+  "url": "https://quantpedia.com/how-to-profitably-trade-bitcoins-overnight-sessions/",
+  "author": "Cyril Dujava (Quantpedia)",
+  "note": "Bitcoin, Gemini hourly data 2015-2024; out of sample over 35% with about a -12% worst drop."
+ },
+ "rules": "On Friday, Monday and Tuesday at 21:00 UTC, buy a coin whose hourly close is its highest of the last 240. Sell at 15:00 UTC on the next weekday (Monday, Tuesday, Wednesday). Stop 5%.",
+ "assumptions": [
+  "The Lab's 20 coins instead of Bitcoin",
+  "10-day high = highest hourly close of the last 240 hours",
+  "Fixed UTC times on the New York winter clock",
+  "Exit at the next weekday's 10 am New York open",
+  "A 5% stop (none in the source)"
+ ],
+ "why": "A published session rule from Quantpedia with an out-of-sample test, carried over from the Dec 27 run.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "session",
+ "expected_trades_30d": 30
+}

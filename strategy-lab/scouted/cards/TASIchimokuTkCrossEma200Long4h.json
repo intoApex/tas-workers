@@ -1,0 +1,24 @@
+{
+ "id": "TASIchimokuTkCrossEma200Long4h",
+ "title": "Ichimoku Tenkan/Kijun cross above the 200 EMA, long (dukeofdolma)",
+ "found": "2026-12-28",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/88TwdvFZ-Ichimoku-TK-Cross-EMA200-Crypto-Strategy",
+  "author": "dukeofdolma",
+  "note": "Open-source crypto script (Jan 2018): bullish Tenkan/Kijun cross above the 200 EMA; no exit, stop or settings on the page."
+ },
+ "rules": "Tenkan (9) crosses above Kijun (26) with the close above the 200 EMA: buy. Tenkan crosses below Kijun: sell. Stop 2 ATR(14) under the signal close.",
+ "assumptions": [
+  "Ichimoku 9/26 (standard; none given)",
+  "Exit on the bearish Tenkan/Kijun cross (no exit given)",
+  "Stop 2 ATR(14) under the signal close (no stop given)",
+  "4-hour candles (no timeframe given)",
+  "The Lab's 20 coins, 5 slots, equal stakes"
+ ],
+ "why": "A popular open-source TradingView crypto rule, carried over three runs; different from TASIchimokuTkChikouLong4h (no Chikou or cloud check, 200 EMA filter).",
+ "timeframe": "4h",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 45
+}
