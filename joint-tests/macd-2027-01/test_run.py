@@ -60,6 +60,22 @@ check("the missing hour repeats the last close", G[j] == (t["bought"], G[j - 1][
 u = R.trade(G, S, E)[0][0]
 check("the order is filled at the next real open", u["bought"] == t["bought"] + H and u["price"] == G[j + 1][1])
 
+# an order waiting through missing hours, and the opposite cross before the next real open: they cancel out
+Z = S + 200 * H
+def waits(now, later, holding):
+    """Crosses put in by hand: `now` before two missing hours, `later` during them. Holding: a buy filled a day earlier."""
+    hrs = [(q, 100.0, 100.0, not Z <= q < Z + 2 * H) for q in range(W, E + H, H)]
+    at = {Z - 24 * H: 1 if holding else 0, Z - H: now, Z: later}; keep = R.crosses
+    R.crosses = lambda close: [at.get(q[0], 0) for q in hrs]
+    try: return R.trade(hrs, S, E)[0]
+    finally: R.crosses = keep
+check("a waiting buy fills at the next real open", [x["bought"] for x in waits(1, 0, False)] == [Z + 2 * H])
+check("a waiting buy is cancelled by a sell cross", waits(1, -1, False) == [])
+check("a waiting sell fills at the next real open", [x["sold"] for x in waits(-1, 0, True)] == [Z + 2 * H])
+check("a waiting sell is cancelled by a buy cross: the coin is kept", [(x["bought"], x["sold"]) for x in waits(-1, 1, True)] == [(Z - 23 * H, None)])
+late = [(q, 100.0 + k, 100.0 + k, q != S) for k, q in enumerate(range(W, E + H, H))]
+check("holding waits for a real candle too", near(R.hold(late, S, E), 200 / (late[(S - W) // H + 1][1] * 1.001) * late[-1][1] * 0.999))
+
 # the end: an open trade is valued at the end's open, minus the fee
 up = [(q, 100 + k * .01, 100 + k * .01 + (5 if q >= S + 5 * H else 0)) for k, q in enumerate(range(W, E + H, H))]
 z, val, done = R.trade(R.fill_gaps(up, W), S, E); last = z[-1]
@@ -73,4 +89,8 @@ r1, _ = R.test(get=get, now=S + 100 * H + 5); r2, t2 = R.test(get=get, now=E + 2
 check("running: only closed candles are used", not r1["finished"] and r2["finished"])
 check("five pots of $200 add up", r2["money"] == 1000 and near(r2["usd"], sum(x["usd"] for x in r2["coins"].values())) and r2["trades"] == len(t2))
 r3, _ = R.test(get=get, now=E + 900 * H); check("later runs give the same result", r3 == r2)
+short = lambda c, first, end: [r for r in get(c, first, end) if not (c == "BTC" and r[0] == E)]
+r4, _ = R.test(get=short, now=E + 2 * H)
+check("no last candle for one coin: marked incomplete, valued at its last close", not r4["finished"] and r4["incomplete"] == ["BTC"] and r1["incomplete"] == r2["incomplete"] == [])
+check("the other four are not touched", all(r4["coins"][c] == r2["coins"][c] for c in R.COINS[1:]))
 print(f"ok: {n} checks")

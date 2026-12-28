@@ -18,8 +18,8 @@ with the Reddit user Late-Palpitation3304. Paper money only. Not advice.
 | Sell | It is below on a close, and was at or above it on the close before. No stop, no target |
 | Fills | At the next candle's open, the whole pot. The first possible one is January 4, 00:00, from the candle that closes at that moment. Crosses before that are ignored, and nothing is held at the start |
 | Fee | 0.1% of the value of each buy and each sell, taken in dollars: a buy gets `pot / (price x 1.001)` coins, a sell gives `coins x price x 0.999` dollars. No slippage, no rounding of prices or sizes |
-| Missing candles | A missing hour is filled with the last close and counts like any other hour, but nothing fills in it: the order waits for the next real candle's open |
-| End | February 1, 00:00. No order fills then. Open trades are valued at that candle's open price, with the 0.1% selling fee taken off |
+| Missing candles | A missing hour is filled with the last close and counts like any other hour, but nothing fills in it: the order waits for the next real candle's open. A newer cross replaces a waiting order. If it is the opposite one, the two cancel out and nothing trades |
+| End | February 1, 00:00. No order fills then. Open trades are valued at that candle's open price, with the 0.1% selling fee taken off. If a coin has no candle that opens then, it is valued at its last real close and the result is marked incomplete, naming the coin |
 | Compared with | The same $200 in each coin, bought at the January 4 open and valued the same way, fees included |
 | Two trades are the same | Same coin, same buy and sell hour, same prices |
 
