@@ -40,7 +40,7 @@ def dates(bots, out):
                 if p.returncode or not p.stdout.strip():  # the pinned commit may not be on a branch any more
                     subprocess.run(["git", "-C", d, "fetch", "-q", "--filter=blob:none", "origin", commit], capture_output=True, timeout=300, env=env)
                     p = subprocess.run(["git", "-C", d, "log", "-1", "--format=%cI %aI", commit, "--", b["path"]], capture_output=True, text=True, timeout=300, env=env)
-                if p.stdout.strip(): r[b["name"]] = max(x[:10] for x in p.stdout.split())
+                if p.stdout.strip(): r[b["id"]] = max(x[:10] for x in p.stdout.split())
         except Exception as e: print("no history:", repo, repr(e)[:120], flush=True)
         subprocess.run(["rm", "-rf", d]); return r
     os.makedirs("/tmp/repos", exist_ok=True); res = {}
@@ -106,20 +106,20 @@ def config():
 
 def run(bots, day, out, shard, shards, fine=False):
     sys.path.insert(0, "/app"); import lab
-    lab.CFG = config(); work = [b for i, b in enumerate(b for b in bots if b["name"] in day) if i % shards == shard]
+    lab.CFG = config(); work = [b for i, b in enumerate(b for b in bots if b["id"] in day) if i % shards == shard]
     zips = {}; res = {}; t0 = time.time(); workers = 2 if fine else os.cpu_count() or 2
     def source(b):
         k = (b["repo"], b["commit"])
         if k not in zips: zips[k] = zipfile.ZipFile(io.BytesIO(get(f"https://codeload.github.com/{b['repo']}/zip/{b['commit'] if b['commit'] != 'main' else 'refs/heads/main'}")))
         z = zips[k]; raw = z.read(z.namelist()[0].split("/")[0] + "/" + b["path"])
-        return raw if hashlib.sha256(raw).hexdigest() == b["sha256"] else None
+        return raw if b["sha256"] in (None, hashlib.sha256(raw).hexdigest()) else None
     jobs = []
     for b in work:
         try: raw = source(b)
-        except Exception as e: res[b["name"]] = {"error": "not fetched: " + repr(e)[:80]}; continue
-        if raw is None: res[b["name"]] = {"error": "the file is not the one the Lab froze"}; continue
-        f = f"/tmp/s/{b['name']}"; os.makedirs(f, exist_ok=True); open(f"{f}/{b['name']}.py", "wb").write(raw)
-        start = max(FIRST, dt.date.fromisoformat(day[b["name"]]) + dt.timedelta(days=1)); res[b["name"]] = {"since": str(start), "years": {}}
+        except Exception as e: res[b["id"]] = {"error": "not fetched: " + repr(e)[:80]}; continue
+        if raw is None: res[b["id"]] = {"error": "the file is not the one the Lab froze"}; continue
+        f = f"/tmp/s/{b['id']}"; os.makedirs(f, exist_ok=True); open(f"{f}/{b['name']}.py", "wb").write(raw)
+        start = max(FIRST, dt.date.fromisoformat(day[b["id"]]) + dt.timedelta(days=1)); res[b["id"]] = {"since": str(start), "sha256": hashlib.sha256(raw).hexdigest(), "years": {}}
         for y in range(start.year, END.year + 1):
             a, e = max(start, dt.date(y, 1, 1)), min(END, dt.date(y + 1, 1, 1))
             if (e - a).days >= 30: jobs.append((b, y, a, e))
@@ -127,18 +127,18 @@ def run(bots, day, out, shard, shards, fine=False):
             a = max(start, dt.date(2024, 1, 1)); jobs.append((b, "peek", a, a + dt.timedelta(days=90)))
     zips.clear()
     def one(j):
-        b, y, a, e = j; t = time.time(); bd = f"/tmp/bt/{b['name']}-{y}"
+        b, y, a, e = j; t = time.time(); bd = f"/tmp/bt/{b['id']}-{y}"
         if y == "peek":
-            v, d = lab.la_run(b["name"], a, e, [c + "/USDT" for c in COINS], out_csv=f"/tmp/la-{b['name']}.csv", spath=f"/tmp/s/{b['name']}", min_trades=5, timeout=3000)
+            v, d = lab.la_run(b["name"], a, e, [c + "/USDT" for c in COINS], out_csv=f"/tmp/la-{b['id']}.csv", spath=f"/tmp/s/{b['id']}", min_trades=5, timeout=3000)
             return j, {"status": "ok", "peeks": v, "row": d, "secs": round(time.time() - t)}
-        r = lab.backtest(b["name"], a, end=e, bdir=bd, spath=f"/tmp/s/{b['name']}", timeout=3600 if fine else 700, keep=True, warm=b.get("warm"), detail="1m" if fine else None)
+        r = lab.backtest(b["name"], a, end=e, bdir=bd, spath=f"/tmp/s/{b['id']}", timeout=3600 if fine else 700, keep=True, warm=b.get("warm"), detail="1m" if fine else None)
         s = r.pop("_raw", None) or {}
         r["t"] = [[x["pair"].split("/")[0], x["open_timestamp"], x["close_timestamp"], round(x["profit_ratio"], 5), round(x["profit_abs"], 3)] for x in s.get("trades") or []]
         r["secs"] = round(time.time() - t); subprocess.run(["rm", "-rf", bd]); return j, r
     print(len(work), "bots,", len(jobs), "years,", workers, "at once", flush=True); bad = 0
     with cf.ThreadPoolExecutor(workers) as pool:
         for i, ((b, y, a, e), r) in enumerate(pool.map(one, jobs)):
-            res[b["name"]]["years"][y] = {"from": str(a), "to": str(e), **r}; bad += r.get("status") != "ok"
+            res[b["id"]]["years"][y] = {"from": str(a), "to": str(e), **r}; bad += r.get("status") != "ok"
             if i % 20 == 0: print(f"{i + 1} of {len(jobs)}, {bad} did not run, {time.time() - t0:.0f} s", flush=True)
     with gzip.open(out, "wt") as f: json.dump(res, f)
     print("done:", len(jobs), "years,", bad, "did not run,", f"{time.time() - t0:.0f} s;", "slowest", max([r["secs"] for x in res.values() for r in x.get("years", {}).values()] or [0]), "s")

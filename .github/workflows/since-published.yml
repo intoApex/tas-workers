@@ -1,9 +1,9 @@
 # Pilot, 2026-12-29: tests the Lab's public strategies on every year since their authors last changed them (since/since.py).
 # Runs only when since/plan.json on this branch changes. The results are encrypted for the maintainer (since/results.crt).
-name: Since published (pilot)
+name: Since published (pilot, names)
 on:
   push:
-    branches: ["pilot/since-published"]
+    branches: ["pilot/since-names"]
     paths: ["since/plan.json"]
 permissions:
   contents: read
@@ -26,8 +26,7 @@ jobs:
         id: candles
         with:
           path: ud/data
-          key: candles-2026-11-v2-1m
-          restore-keys: candles-2026-11-v1
+          key: candles-2026-11-v1
       - if: steps.candles.outputs.cache-hit != 'true'
         run: |
           mkdir -p ud
@@ -54,12 +53,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: chosen, path: since}
       - uses: actions/cache/restore@v4
-        with: {path: ud/data, key: candles-2026-11-v2-1m, fail-on-cache-miss: true}
+        with: {path: ud/data, key: candles-2026-11-v1, fail-on-cache-miss: true}
       - run: |
           sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap && sudo mkswap -q /mnt/more-swap && sudo swapon /mnt/more-swap || true; free -g | head -3
           mkdir -p out
           docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/strategy-lab:/app:ro" -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" -v "$PWD/out:/out" --entrypoint python "$IMAGE" \
-            -u /since/since.py run /since/chosen.json /since/dates.json /out/s.json.gz ${{ matrix.shard }} $(python3 -c 'import json; print(json.load(open("since/plan.json"))["shards"])') fine
+            -u /since/since.py run /since/chosen.json /since/dates.json /out/s.json.gz ${{ matrix.shard }} $(python3 -c 'import json; print(json.load(open("since/plan.json"))["shards"])')
           openssl smime -encrypt -aes256 -binary -outform DER -in out/s.json.gz -out "s${{ matrix.shard }}.p7m" since/results.crt
       - uses: actions/upload-artifact@v4
         with: {name: "years-${{ matrix.shard }}", path: "s${{ matrix.shard }}.p7m", retention-days: 7}
@@ -79,4 +78,4 @@ jobs:
         run: |
           cd out && rm -rf .git && ls -la && git init -q -b results && git add -A
           git -c user.name=intoApex -c user.email=271964368+intoApex@users.noreply.github.com commit -q -m "Pilot results, run ${{ github.run_id }}"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" results:pilot/since-results
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" results:pilot/since-names-results
