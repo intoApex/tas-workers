@@ -1,0 +1,27 @@
+# The joint MACD test (joint-tests/macd-2027-01): checks our code when it changes, and shows where the test stands each day from
+# January 4 to February 2, 2027. The run's log is the public record; nothing is written to the repo.
+name: Joint MACD test
+on:
+  pull_request:
+    paths: ["joint-tests/macd-2027-01/**", ".github/workflows/joint-macd-test.yml"]
+  schedule:
+    - cron: "17 1 * 1,2 *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Our code against a second version of the rules
+        run: python3 joint-tests/macd-2027-01/test_run.py && sha256sum joint-tests/macd-2027-01/run.py
+      - name: Our code against the Strategy Lab, on past prices
+        if: github.event_name != 'schedule'
+        run: python3 joint-tests/macd-2027-01/check_against_lab.py
+      - name: Where the test stands
+        if: github.event_name != 'pull_request'
+        run: |
+          d=$(date -u +%Y-%m-%d)
+          if [[ "$d" > "2027-01-03" && "$d" < "2027-02-03" ]]; then python3 joint-tests/macd-2027-01/run.py --out result && cat result/trades.csv; else echo "The test runs from January 4 to February 1, 2027."; fi
