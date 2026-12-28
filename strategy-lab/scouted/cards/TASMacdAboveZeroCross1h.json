@@ -1,0 +1,23 @@
+{
+ "id": "TASMacdAboveZeroCross1h",
+ "title": "MACD cross with both lines above zero, 1h, long (quantpilotapp)",
+ "found": "2026-12-28",
+ "source": {
+  "kind": "reddit",
+  "url": "https://www.reddit.com/user/quantpilotapp/",
+  "author": "quantpilotapp",
+  "note": "Reddit comment under the post about eight MACD bots: the same 12/26/9 cross, bought only above the zero line, to compare with the trend filter."
+ },
+ "rules": "MACD 12/26/9 on closed 1-hour candles. Buy when the MACD line crosses above its signal line while both are above zero. Sell on the next cross down. No stop, no target.",
+ "assumptions": [
+  "Both lines are read on the candle that crosses",
+  "The exit is any cross down, above or below zero",
+  "No stop (none named)",
+  "The Lab's 20 coins, 5 slots, equal stakes"
+ ],
+ "why": "Asked for on Reddit. The plain cross (TvMacd1h) with one rule added, so the gap between them is what the zero line is worth.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "momentum",
+ "expected_trades_30d": 90
+}
