@@ -76,6 +76,24 @@ def data(folder):
             print(tf, sum(map(len, got.values())), "candles", flush=True)
 
 
+def minutes(folder):
+    """The 1-minute candles, one coin at a time (52 million rows)."""
+    import numpy as np, pandas as pd
+    d = os.path.join(folder, "data", "binance"); os.makedirs(d, exist_ok=True)
+    mos = [f"{y}-{m:02d}" for y in range(2021, 2027) for m in range(1, 13) if "2021-11" <= f"{y}-{m:02d}" <= LAST]
+    def one(j):
+        raw = get(f"https://data.binance.vision/data/spot/monthly/klines/{j[0]}USDT/1m/{j[0]}USDT-1m-{j[1]}.zip")
+        if raw is None: return None
+        f = pd.read_csv(io.BytesIO(raw), compression="zip", header=None, usecols=range(6), names=["date", "open", "high", "low", "close", "volume"], low_memory=False)
+        f = f[pd.to_numeric(f["date"], errors="coerce").notna()].astype({"date": "int64", **{c: "float64" for c in ("open", "high", "low", "close", "volume")}})
+        f["date"] = np.where(f["date"] > 10 ** 14, f["date"] // 1000, f["date"]); return f
+    with cf.ThreadPoolExecutor(8) as pool:
+        for c in COINS:
+            f = pd.concat([x for x in pool.map(one, [(c, m) for m in mos]) if x is not None]).drop_duplicates("date").sort_values("date").reset_index(drop=True)
+            f["date"] = pd.to_datetime(f["date"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+            f.to_feather(os.path.join(d, f"{c}_USDT-1m.feather"), compression="lz4"); print(c, len(f), flush=True)
+
+
 def config():
     """The Lab's config, with prices and the coin list read from Binance's public data host (api.binance.com refuses US servers)."""
     import ccxt
@@ -86,7 +104,7 @@ def config():
     json.dump(c, open("/tmp/config.json", "w")); return "/tmp/config.json"
 
 
-def run(bots, day, out, shard, shards):
+def run(bots, day, out, shard, shards, fine=False):
     sys.path.insert(0, "/app"); import lab
     lab.CFG = config(); work = [b for i, b in enumerate(b for b in bots if b["name"] in day) if i % shards == shard]
     zips = {}; res = {}; t0 = time.time(); workers = os.cpu_count() or 2
@@ -105,10 +123,15 @@ def run(bots, day, out, shard, shards):
         for y in range(start.year, END.year + 1):
             a, e = max(start, dt.date(y, 1, 1)), min(END, dt.date(y + 1, 1, 1))
             if (e - a).days >= 30: jobs.append((b, y, a, e))
+        if fine:  # does it read candles that had not closed yet? 90 days of a year with plenty of trades, all coins
+            a = max(start, dt.date(2024, 1, 1)); jobs.append((b, "peek", a, a + dt.timedelta(days=90)))
     zips.clear()
     def one(j):
         b, y, a, e = j; t = time.time(); bd = f"/tmp/bt/{b['name']}-{y}"
-        r = lab.backtest(b["name"], a, end=e, bdir=bd, spath=f"/tmp/s/{b['name']}", timeout=700, keep=True, warm=b.get("warm"))
+        if y == "peek":
+            v, d = lab.la_run(b["name"], a, e, [c + "/USDT" for c in COINS], out_csv=f"/tmp/la-{b['name']}.csv", spath=f"/tmp/s/{b['name']}", min_trades=5, timeout=3000)
+            return j, {"status": "ok", "peeks": v, "row": d, "secs": round(time.time() - t)}
+        r = lab.backtest(b["name"], a, end=e, bdir=bd, spath=f"/tmp/s/{b['name']}", timeout=3600 if fine else 700, keep=True, warm=b.get("warm"), detail="1m" if fine else None)
         s = r.pop("_raw", None) or {}
         r["t"] = [[x["pair"].split("/")[0], x["open_timestamp"], x["close_timestamp"], round(x["profit_ratio"], 5), round(x["profit_abs"], 3)] for x in s.get("trades") or []]
         r["secs"] = round(time.time() - t); subprocess.run(["rm", "-rf", bd]); return j, r
@@ -125,4 +148,5 @@ if __name__ == "__main__":
     a = sys.argv
     if a[1] == "dates": dates(json.load(open(a[2])), a[3])
     elif a[1] == "data": data(a[2])
-    else: run(json.load(open(a[2])), json.load(open(a[3])), a[4], int(a[5]), int(a[6]))
+    elif a[1] == "minutes": minutes(a[2])
+    else: run(json.load(open(a[2])), json.load(open(a[3])), a[4], int(a[5]), int(a[6]), len(a) > 7 and a[7] == "fine")

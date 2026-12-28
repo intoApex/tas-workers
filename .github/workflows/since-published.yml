@@ -26,11 +26,12 @@ jobs:
         id: candles
         with:
           path: ud/data
-          key: candles-2026-11-v1
+          key: candles-2026-11-v2-1m
+          restore-keys: candles-2026-11-v1
       - if: steps.candles.outputs.cache-hit != 'true'
         run: |
           mkdir -p ud
-          docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" --entrypoint python "$IMAGE" -u /since/since.py data /freqtrade/user_data
+          docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" --entrypoint python "$IMAGE" -u /since/since.py minutes /freqtrade/user_data
           sudo chown -R "$USER" ud; du -sh ud/data
       - uses: actions/upload-artifact@v4
         with: {name: chosen, path: "since/*.json", retention-days: 3}
@@ -53,11 +54,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: chosen, path: since}
       - uses: actions/cache/restore@v4
-        with: {path: ud/data, key: candles-2026-11-v1, fail-on-cache-miss: true}
+        with: {path: ud/data, key: candles-2026-11-v2-1m, fail-on-cache-miss: true}
       - run: |
           mkdir -p out
           docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/strategy-lab:/app:ro" -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" -v "$PWD/out:/out" --entrypoint python "$IMAGE" \
-            -u /since/since.py run /since/chosen.json /since/dates.json /out/s.json.gz ${{ matrix.shard }} $(python3 -c 'import json; print(json.load(open("since/plan.json"))["shards"])')
+            -u /since/since.py run /since/chosen.json /since/dates.json /out/s.json.gz ${{ matrix.shard }} $(python3 -c 'import json; print(json.load(open("since/plan.json"))["shards"])') fine
           openssl smime -encrypt -aes256 -binary -outform DER -in out/s.json.gz -out "s${{ matrix.shard }}.p7m" since/results.crt
       - uses: actions/upload-artifact@v4
         with: {name: "years-${{ matrix.shard }}", path: "s${{ matrix.shard }}.p7m", retention-days: 7}
