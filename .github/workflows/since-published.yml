@@ -26,11 +26,11 @@ jobs:
         id: candles
         with:
           path: ud/data
-          key: candles-2026-11-v1
+          key: candles-2026-11-names
       - if: steps.candles.outputs.cache-hit != 'true'
         run: |
           mkdir -p ud
-          docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" --entrypoint python "$IMAGE" -u /since/since.py minutes /freqtrade/user_data
+          docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" --entrypoint python "$IMAGE" -u /since/since.py data /freqtrade/user_data
           sudo chown -R "$USER" ud; du -sh ud/data
       - uses: actions/upload-artifact@v4
         with: {name: chosen, path: "since/*.json", retention-days: 3}
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: chosen, path: since}
       - uses: actions/cache/restore@v4
-        with: {path: ud/data, key: candles-2026-11-v1, fail-on-cache-miss: true}
+        with: {path: ud/data, key: candles-2026-11-names, fail-on-cache-miss: true}
       - run: |
           sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap && sudo mkswap -q /mnt/more-swap && sudo swapon /mnt/more-swap || true; free -g | head -3
           mkdir -p out
