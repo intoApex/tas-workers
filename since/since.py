@@ -107,7 +107,7 @@ def config():
 def run(bots, day, out, shard, shards, fine=False):
     sys.path.insert(0, "/app"); import lab
     lab.CFG = config(); work = [b for i, b in enumerate(b for b in bots if b["name"] in day) if i % shards == shard]
-    zips = {}; res = {}; t0 = time.time(); workers = os.cpu_count() or 2
+    zips = {}; res = {}; t0 = time.time(); workers = 2 if fine else os.cpu_count() or 2
     def source(b):
         k = (b["repo"], b["commit"])
         if k not in zips: zips[k] = zipfile.ZipFile(io.BytesIO(get(f"https://codeload.github.com/{b['repo']}/zip/{b['commit'] if b['commit'] != 'main' else 'refs/heads/main'}")))
