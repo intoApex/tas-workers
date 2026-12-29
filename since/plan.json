@@ -1,1 +1,1 @@
-{"shards": 1, "list": "bots-fine.json", "only": ["BB_RTR"], "fine": true, "to": "pilot/since-coins-smoke", "try": 2}
+{"shards": 14, "list": "bots-fine.json", "fine": true, "to": "pilot/since-coins-fine", "try": 1}
