@@ -784,7 +784,10 @@ def stage(r, phases=None):
     need = []
     if days < CANDIDATE_DAYS: need.append(f"{CANDIDATE_DAYS} days of forward record ({days} so far)")
     want = CANDIDATE_TRADES_DAILY if daily else CANDIDATE_TRADES
-    if trades < want: need.append(f"{want} trades ({trades} so far)")
+    lr = r.get("long_record") or {}; then = lr.get("then") or {}
+    long_good = lr.get("verdict") == "good" and bool(then.get("minute_by_minute")) and (then.get("result") or 0) > 0
+    counted = trades + (int(lr.get("trades") or 0) if long_good else 0)  # 2026-12-30: the good bots trade seldom. Only 8% of them make 30 trades in 30 days, against 70% of the losers
+    if counted < want: need.append(f"{want} trades ({trades} so far)")
     if r.get("lookahead_bias") is not False: need.append("a clean lookahead check" if r.get("lookahead_bias") is None else "no lookahead bias (it failed the check)")
     if r.get("recursive_ok") is not True: need.append("a clean warm-up check" if r.get("recursive_ok") is None else "indicators that do not change with more warm-up history (it failed the check)")
     elif not r.get("warmup") and (r.get("recursive_detail") or {}).get("declared_startup") == 0 and (lv.get("timeframe") or (r.get("backtest") or {}).get("timeframe")) in ("1h", "4h", "1d"):
@@ -802,10 +805,8 @@ def stage(r, phases=None):
     if days < PROVEN_DAYS: p_need.append(f"{PROVEN_DAYS} days of forward record ({days} so far)")
     rising, falling = phases or (0, 0)
     if not (rising and falling): p_need.append("a record that spans at least one rising and one falling month")
-    lr = r.get("long_record") or {}; then = lr.get("then") or {}
-    long_good = lr.get("verdict") == "good" and bool(then.get("minute_by_minute")) and (then.get("result") or 0) > 0
     want = PROVEN_TRADES_DAILY if daily else PROVEN_TRADES
-    if trades + (int(lr.get("trades") or 0) if long_good else 0) < want: p_need.append(f"{want} trades ({trades} so far)")
+    if counted < want: p_need.append(f"{want} trades ({trades} so far)")
     dd = lv.get("max_drawdown_marked") if lv.get("max_drawdown_marked") is not None else lv.get("max_drawdown")
     if dd is None or dd >= PROVEN_DD: p_need.append("a worst drop under 25%")
     lucky = (real.get("luck") or {}).get("deflated_sharpe") is None or real["luck"]["deflated_sharpe"] < LUCK_BAR

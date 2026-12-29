@@ -188,7 +188,7 @@ def starts_allowed():
 
 def start_queued(reg, today):
     """Move queued collection files into the lab. Returns how many. With GATE_BETWEEN only files whose 45-day backtest is in:
-    those with a strategy past the bar first, best backtest first, then the ones to list as parked (see GATE_BETWEEN).
+    those with a strategy past the bar first, the steadiest years first (start_rank), then the ones to list as parked (see GATE_BETWEEN).
     Without it, COLLECTION_PER_DAY a run, oldest first."""
     q = reg.setdefault("queue", {})
     def move(name):
@@ -210,11 +210,10 @@ def start_queued(reg, today):
     for name, item in q.items():
         ps = item.get("pretest") or {}
         if not ps or any(c not in ps for c in item.get("classes") or []) or not all(pretest_fresh(p, today) for p in ps.values()): continue
-        good = [(9.0 if long_verdict(long_of(reg, c, name)) == "good" else 0.0) + float(p["bt"]["profit_total"]) for c, p in ps.items()
-                if p["bt"].get("status") == "ok" and not park_new(p["bt"], today, long_of(reg, c, name))]  # good long records first
+        good = [start_rank(p["bt"], long_of(reg, c, name)) for c, p in ps.items() if p["bt"].get("status") == "ok" and not park_new(p["bt"], today, long_of(reg, c, name))]
         ready[name] = (len(good), max(good) if good else None)
     n = started = parked = 0; room = starts_allowed()
-    for name in sorted((k for k in ready if ready[k][0]), key=lambda k: (-ready[k][1], k)):
+    for name in sorted((k for k in ready if ready[k][0]), key=lambda k: (tuple(-x for x in ready[k][1]), k)):
         if started >= room: break
         if move(name): started += ready[name][0]; n += 1
     for name in sorted(k for k in ready if not ready[k][0]):
@@ -951,7 +950,7 @@ def gate_round(deadline):
         first = n not in (item.get("pretest") or {}); day["tested"] += first
         why = None
         if bt.get("status") != "ok" or bt.get("profit_total") is None: why = "its 45-day backtest didn't run: " + str(bt.get("error") or bt.get("status") or "no result"); day["did_not_run"] += first
-        elif (bt.get("trades") or 0) >= PARK_MIN_TRADES:  # the same trades to the last digit: the same bot under another name
+        elif (bt.get("trades") or 0) >= SAME_MIN_TRADES:  # the same trades to the last digit: the same bot under another name
             key = f"{bt.get('timeframe')}|{bt.get('trades')}|{bt.get('profit_total'):.12g}|{bt.get('max_drawdown')}"
             if seen.setdefault(key, n) != n: why = f"its 45-day backtest made exactly the same trades and result as {seen[key]}"; day["same_as_another"] += first
         if why:  # this strategy is out; the file goes too once none of its strategies is left
@@ -1266,9 +1265,31 @@ PARK_RETEST_DAYS = int(os.environ.get("LAB_PARK_RETEST_DAYS", "30"))
 # are exempt, because a daily trend filter is meant to sit in cash through a falling market), and a running bot that has made no
 # trade at all after PARK_QUIET_DAYS days is parked, the same 60 days after which the site takes it off the board. Both get the
 # same retest as the rest.
-PARK_MIN_TRADES = int(os.environ.get("LAB_PARK_MIN_TRADES", "10"))
-PARK_MIN_TRADES_SLOW = int(os.environ.get("LAB_PARK_MIN_TRADES_SLOW", "5"))
+# The rule about too few trades was the wrong way round (2026-12-30, owner: "we have very strict rules which are limiting our ability
+# to find the best strategies"). Tested on 762 spot bots at 18 moments between mid 2023 and mid 2026, with only what was known then
+# (long records, both coin lists), and what each made over the next 180 days:
+#   past the old gate (above -15% and 10 trades in 45 days):   middle -13%, 25% up, 47% lost over 15%
+#   turned away for few trades only:                           middle   0%, 51% up, 11% lost over 15%
+#   up over its years so far on at least one coin list:        middle   0%, 48% up, 11% lost over 15%   (1,435 of 2,892 turned away)
+#   past the old gate, but down on both lists:                 middle -24%, 16% up, 62% lost over 15%
+#   more than 150 trades per 45 days:                          middle -75%,  1% up, 98% lost over 15%, also when its last 45 days were up
+# Of 273 bots that trade that often none is up over its years on either list; of 260 that trade less than 20 times in 45 days 28% are
+# up on both. Trading costs, so trading often loses. So on the spot board:
+#   - the years decide (long_entry): better than LONG_NEAR on at least one coin list, it starts; worse on both, it doesn't;
+#   - a file too young or too quiet for that needs one trade in 45 days instead of ten, and at most PARK_MAX_TRADES;
+#   - the ones with the steadiest years start first;
+#   - a running bot that is up on both lists is parked at LONG_PARK, not at the bar: after 90 days down over 15% such bots made a
+#     middle +6% over the next 180 days (37 cases). The leverage board has no long records and keeps its rules.
+# Fifteen versions of these rules were compared the same day (948 bots, 27 moments, "winner": up over 2% on both lists over the next
+# 180 days). Share of winners among the bots let in, and share of all winners caught: the old gate 14.6% and 49%; up on one list and
+# young files up to 150 trades 25.9% and 63%; near misses down to -15% and young files up to 50 trades 26.3% and 70%. A score learned
+# from ten measures did no better on moments it had not seen (14.6% against 14.0%). Of 471 bots over 50 trades per 45 days, 2 are up
+# over their years on both lists.
+PARK_MIN_TRADES = int(os.environ.get("LAB_PARK_MIN_TRADES", "10" if FUT else "1"))
+PARK_MIN_TRADES_SLOW = int(os.environ.get("LAB_PARK_MIN_TRADES_SLOW", "5" if FUT else "1"))
+PARK_MAX_TRADES = int(os.environ.get("LAB_PARK_MAX_TRADES", "0" if FUT else "50"))  # in 45 days; 0: no limit
 PARK_QUIET_DAYS = int(os.environ.get("LAB_PARK_QUIET_DAYS", "60"))
+SAME_MIN_TRADES = 10  # two backtests with this many trades and the same result to the last digit are the same bot
 
 YARDSTICK = re.compile(r"^TAS(Hold|Lev)")  # holding the coins, and the leverage ladder (one rule at 1x to 10x): the yardsticks
 
@@ -1290,6 +1311,13 @@ def too_quiet(bt):
     if n is None or int(n) >= want: return None
     made = "no trade" if not n else f"only {n} trade{'s' if n != 1 else ''}"
     return f"its 45-day backtest made {made}; a bot needs {want} to start a forward record"
+
+def too_busy(bt):
+    """Why a 45-day backtest has too many trades to start a forward record, or None."""
+    n = int(bt.get("trades") or 0)
+    if not PARK_MAX_TRADES or n <= PARK_MAX_TRADES: return None
+    return (f"its 45-day backtest made {n:,} trades; of 471 bots that trade more than 50 times in 45 days, "
+            "2 made money on both of our coin lists over the years after their author last changed them, because every trade costs money")
 
 def park_bar(market):
     """The bar for a result made while the bot's coins moved by market (a fraction, Freqtrade's market_change): PARK_BAR, or the
@@ -1361,19 +1389,48 @@ def long_verdict(r):
     if int(r["days"]) >= LONG_GOOD_DAYS and float(r["result"]) > 0 and r.get("minute_by_minute"): return "good"
     return None
 
+LONG_ENTRY_DAYS, LONG_ENTRY_TRADES, LONG_PARK, LONG_NEAR = 365, 30, -0.30, -0.15
+
+def long_entry(r):
+    """Do its years say that this bot may start (2026-12-30)? True: up, or down by less than 15%, on at least one of the two coin lists. False: worse on both.
+    None: too young, too few trades, not run on both lists, or it reads future prices."""
+    then = (r or {}).get("then") or {}
+    if not r or r.get("peeks") or then.get("result") is None: return None
+    if int(r.get("days") or 0) < LONG_ENTRY_DAYS or int(r.get("trades") or 0) < LONG_ENTRY_TRADES: return None
+    return max(float(r["result"]), float(then["result"])) > LONG_NEAR
+
+def long_solid(r):
+    """Up over two years or more on both coin lists, settled minute by minute: the best the long record can say."""
+    then = (r or {}).get("then") or {}
+    return long_verdict(r) == "good" and bool(then.get("minute_by_minute")) and float(then.get("result") or 0) > 0
+
+def start_rank(bt, long):
+    """Who starts first: solid years, then good ones, then the others whose years let them in, each by how steady they were, then the best 45 days."""
+    pt = float((bt or {}).get("profit_total") or 0); st = float((long or {}).get("steady") or 0)
+    if long_solid(long): return (3, st, pt)
+    if long_verdict(long) == "good": return (2, st, pt)
+    return (1, st, pt) if long_entry(long) else (0, 0.0, pt)
+
 def park_new(bt, today, long=None):
-    """A new bot whose 45-day backtest is at or below the bar, or has too few trades to test: parked before its forward record
-    starts. None otherwise."""
+    """A new bot whose years say no, or, without a long record, whose 45-day backtest is at or below the bar or has too few or too
+    many trades: parked before its forward record starts. None otherwise."""
     pt = bt.get("profit_total")
     if bt.get("status") != "ok" or pt is None: return None
-    v = long_verdict(long)
-    if v == "good": return None
+    v, may = long_verdict(long), long_entry(long)
+    if v == "good" or (may and v != "bad"): return None
+    if may is False and v != "bad":
+        y = round(int(long["days"]) / 365, 1)
+        return {"on": str(today), "kind": "backtest", "long": True, "backtest": round(float(pt), 4),
+                "why": f"over the {y:g} years after its author last changed it, it turned $1,000 into ${max(1 + float(long['result']), 0) * 1000:,.0f} on today's coins "
+                       f"and into ${max(1 + float(long['then']['result']), 0) * 1000:,.0f} on the coins that were big at the time",
+                "retest_on": str(today + dt.timedelta(days=365))}
     if v == "bad":
         return {"on": str(today), "kind": "backtest", "long": True, "backtest": round(float(pt), 4),
                 "why": f"it turned $1,000 into ${max(1 + float(long['result']), 0) * 1000:,.0f} from {dt.date.fromisoformat(long['since']):%B %-d, %Y}, just after its author last changed it, to November 7, 2026",
                 "retest_on": str(today + dt.timedelta(days=365))}
     if float(pt) > park_bar(bt.get("market_change")):
-        why = too_quiet(bt)
+        why, busy = too_quiet(bt), too_busy(bt)
+        if busy: return {"on": str(today), "kind": "backtest", "busy": True, "backtest": round(float(pt), 4), "why": busy, "retest_on": str(today + dt.timedelta(days=180))}
         return why and {"on": str(today), "kind": "backtest", "quiet": True, "backtest": round(float(pt), 4), "why": why,
                         "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
     return {"on": str(today), "kind": "backtest", "backtest": round(float(pt), 4),
@@ -1389,7 +1446,7 @@ def park_running(live, days, today, long=None):
     if live.get("trades") == 0 and days >= PARK_QUIET_DAYS and long_verdict(long) != "good":
         return {"on": str(today), "kind": "record", "quiet": True, "record": round(float(pt), 4), "record_days": days,
                 "why": f"it made no trade in {days} days", "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
-    if float(pt) > park_bar(live.get("market_change")): return None
+    if float(pt) > park_bar(live.get("market_change")) or (long_solid(long) and float(pt) > LONG_PARK): return None
     return {"on": str(today), "kind": "record", "record": round(float(pt), 4), "record_days": days, "bar": round(park_bar(live.get("market_change")), 4),
             "why": f"its forward record was {float(pt) * 100:+.1f}% after {days} days, at or below {bar_words(live.get('market_change'))}",
             "retest_on": str(today + dt.timedelta(days=PARK_RETEST_DAYS))}
@@ -1400,25 +1457,25 @@ def bar_moved(reg, prev, today):
         have stopped (meta["resumed"] says when and why it had);
       - a backtest: its retest is brought forward to tomorrow, RELEASE_PER_DAY a run, the ones furthest above their coins first.
         A fresh backtest then decides, as for every parked bot.
-    Too-quiet bots stay parked, unless their long record is good. Returns (records resumed, retests brought forward)."""
+    A bot parked for its years is left alone unless they say something else now. Returns (records resumed, retests brought forward)."""
     resumed, near = [], []
     for n, m in reg.get("strategies", {}).items():
         pk = m.get("parked"); p = prev.get(n) or {}
         if not pk or m.get("retired") or m.get("frozen"): continue
-        if pk.get("kind") == "backtest" and long_verdict(long_of(reg, n)) == "good":  # up for years: it starts tomorrow, quiet or not (2026-12-29)
-            if dt.date.fromisoformat(pk["retest_on"]) > today + dt.timedelta(days=1): near.append((99.0, n))
-            continue
-        if pk.get("quiet") or pk.get("long"): continue
+        lr = long_of(reg, n)
         if pk.get("kind") == "record":
-            if (p.get("live") or {}).get("status") == "ok" and park_running(p["live"], int(pk.get("record_days") or PARK_AFTER_DAYS), today, long_of(reg, n)) is None: resumed.append(n)
-        elif dt.date.fromisoformat(pk["retest_on"]) > today + dt.timedelta(days=1):
-            bt = p.get("backtest") or {}
-            if bt.get("status") == "ok" and bt.get("profit_total") is not None and park_new(bt, today) is None:
-                near.append((float(bt.get("market_change") or 0) - float(bt["profit_total"]), n))
+            if not pk.get("quiet") and (p.get("live") or {}).get("status") == "ok" and park_running(p["live"], int(pk.get("record_days") or PARK_AFTER_DAYS), today, lr) is None: resumed.append(n)
+            continue
+        if dt.date.fromisoformat(pk["retest_on"]) <= today + dt.timedelta(days=1): continue
+        bt = p.get("backtest") or {}; up = bool(long_entry(lr)) or long_verdict(lr) == "good"
+        if pk.get("long") and not up: continue
+        if up or (bt.get("status") == "ok" and bt.get("profit_total") is not None and park_new(bt, today, lr) is None):
+            gap = float(bt.get("market_change") or 0) - float(bt.get("profit_total") or 0)
+            near.append((tuple(-x for x in start_rank(bt, lr)[:2]), gap, n))
     for n in resumed:
         m = reg["strategies"][n]; pk = m.pop("parked"); m.pop("pretest", None); m.pop("retest_tries", None)
         m["resumed"] = {"on": str(today), "parked_on": pk["on"], "why": pk.get("why")}
-    near = [n for _, n in sorted(near, key=lambda x: (x[0] != 99.0, x[0], x[1]))][:RELEASE_PER_DAY]
+    near = [n for *_, n in sorted(near)][:RELEASE_PER_DAY]  # the steadiest years first, then the ones furthest above their coins
     for n in near:
         reg["strategies"][n]["parked"] = dict(reg["strategies"][n]["parked"], retest_on=str(today + dt.timedelta(days=1)), brought_forward=str(today))
         reg["strategies"][n]["retest_tries"] = 0
@@ -2594,7 +2651,8 @@ def run_once():
                "parked": {"bar": PARK_BAR, "floor": PARK_FLOOR, "follows_coins": True, "resumed": sum(bool(r.get("resumed")) for r in results), "before_a_record": sum((r.get("parked") or {}).get("kind") == "backtest" for r in results),
                           "record_below_bar": sum((r.get("parked") or {}).get("kind") == "record" for r in results),
                           "started_again": sum(bool(r.get("unparked")) for r in results),
-                          "too_quiet": sum(bool((r.get("parked") or {}).get("quiet")) for r in results), "min_trades": PARK_MIN_TRADES, "min_trades_slow": PARK_MIN_TRADES_SLOW},
+                          "too_quiet": sum(bool((r.get("parked") or {}).get("quiet")) for r in results), "too_busy": sum(bool((r.get("parked") or {}).get("busy")) for r in results),
+                          "by_years": sum(bool((r.get("parked") or {}).get("long")) for r in results), "max_trades": PARK_MAX_TRADES, "min_trades": PARK_MIN_TRADES, "min_trades_slow": PARK_MIN_TRADES_SLOW},
                "candidates": sum(r.get("stage") == "candidate" for r in results),
                "proven_paper": sum(r.get("stage") == "proven_paper" for r in results),
                "cost_model_coins": len(costs), "luck": luck,

@@ -19,7 +19,7 @@ check("half its money a year or more, over a year: bad", v(L(-0.55, days=365)) =
 check("down, but less than that: the 45 days decide", v(L(-0.9)) is None and v(L(-0.45, days=365)) is None)
 check("under a year, or too few trades: the 45 days decide", v(L(-0.9, days=300)) is None and v(L(-0.99, trades=20)) is None and v(None) is None)
 check("per year", abs(lab.long_yearly(L(0.21, days=730)) - 0.1) < 1e-9 and lab.long_yearly(L(-1.0)) == -1.0)
-quiet = {"status": "ok", "profit_total": 0.0, "trades": 1, "timeframe": "5m"}; poor = {"status": "ok", "profit_total": -0.3, "trades": 40, "timeframe": "5m"}; fine = {"status": "ok", "profit_total": 0.05, "trades": 40, "timeframe": "5m"}
+quiet = {"status": "ok", "profit_total": 0.0, "trades": 0, "timeframe": "5m"}; poor = {"status": "ok", "profit_total": -0.3, "trades": 40, "timeframe": "5m"}; fine = {"status": "ok", "profit_total": 0.05, "trades": 40, "timeframe": "5m"}
 check("a good one starts, quiet or poor lately", lab.park_new(quiet, d, L(0.5)) is None and lab.park_new(poor, d, L(0.5)) is None)
 p = lab.park_new(fine, d, L(-0.98))
 check("a bad one doesn't, whatever its last 45 days say, and the reason says what it lost", p["long"] and "into $20 from January 1, 2022, just after" in p["why"] and p["retest_on"] == "2027-12-30", p)
@@ -28,6 +28,18 @@ check("one that didn't run stays an error", lab.park_new({"status": "error"}, d,
 z = {"status": "ok", "profit_total": 0.0, "trades": 0}
 check("a good one isn't parked for 60 quiet days, any other is", lab.park_running(z, 60, d, L(0.5)) is None and lab.park_running(z, 60, d, L(-0.1))["quiet"])
 check("a good one is still parked when its own forward record fails", lab.park_running({"status": "ok", "profit_total": -0.4, "trades": 9}, 40, d, L(0.5)) is not None)
+# the years decide who starts (2026-12-30)
+Y = lambda a, b, fine=True, **k: L(a, fine=fine, then={"result": b, "minute_by_minute": fine}, steady=k.pop("steady", 1.0), **k)
+E = lab.long_entry
+check("up, or down by less than 15%, on one coin list is enough to start; worse on both is not", [E(Y(0.2, -0.3)), E(Y(-0.3, 0.2)), E(Y(-0.14, -0.6)), E(Y(-0.6, -0.14)), E(Y(-0.15, -0.15)), E(Y(-0.3, -0.2))] == [True] * 4 + [False] * 2)
+check("no word on a young or quiet file, one not run on both lists, or one that reads the future", [E(Y(-0.5, -0.5, days=364)), E(Y(-0.5, -0.5, trades=29)), E(L(-0.5)), E(Y(9, 9, peeks=True)), E(None)] == [None] * 5)
+check("up on one list: it starts, whatever its last 45 days", lab.park_new(quiet, d, Y(-0.1, 0.2)) is None and lab.park_new(poor, d, Y(0.1, -0.2, fine=False)) is None)
+w = lab.park_new(fine, d, Y(-0.3, -0.6))
+check("down on both: it doesn't, and the reason has both numbers", w and w["long"] and "4.9 years" in w["why"] and "into $700 on today's coins and into $400" in w["why"] and w["retest_on"] == "2027-12-30", w)
+rk = [lab.start_rank({"profit_total": 0.0}, Y(0.5, 0.5, steady=2.0)), lab.start_rank({"profit_total": 0.0}, Y(0.5, 0.5, steady=1.0)), lab.start_rank({}, Y(0.5, -0.5, steady=3.0)), lab.start_rank({}, Y(-0.1, 0.5, steady=9.0)), lab.start_rank({"profit_total": 0.9}, None), lab.start_rank({"profit_total": 0.1}, None)]
+check("who starts first: solid by steadiness, good, up on one list, then the best 45 days", rk == sorted(rk, reverse=True) and len(set(rk)) == 6, rk)
+lv = lambda pt: {"status": "ok", "profit_total": pt, "trades": 9, "market_change": 0.0}
+check("a solid one is parked at -30%, a good one at the bar", lab.park_running(lv(-0.29), 90, d, Y(0.5, 0.5)) is None and lab.park_running(lv(-0.31), 90, d, Y(0.5, 0.5)) is not None and lab.park_running(lv(-0.2), 90, d, Y(0.5, -0.5)) is not None)
 with tempfile.TemporaryDirectory() as t:
     lab.LONG_FILE = os.path.join(t, "long.json"); lab.UD = t; os.makedirs(os.path.join(t, "queue"))
     check("no file: no long records", lab.long_records() == {} and lab.long_of({}, "A") is None)
@@ -43,6 +55,12 @@ with tempfile.TemporaryDirectory() as t:
     reg["strategies"] = {"A": dict(P(quiet=True), file="a.py"), "B": dict(P(quiet=True), file="b.py"), "C": dict(P(long=True), file="c.py")}
     r, near = lab.bar_moved(reg, {}, d)
     check("only the good one is brought forward", near == ["A"] and reg["strategies"]["A"]["parked"]["retest_on"] == "2026-12-31" and reg["strategies"]["B"]["parked"]["retest_on"] == "2027-01-22", (near, reg["strategies"]))
+    # what the old rule about few trades turned away comes back, the steadiest years first; what the years refuse stays
+    json.dump({"records": {"a" * 64 + ":A": Y(0.5, 0.5, steady=1.0), "b" * 64 + ":B": Y(-0.2, 0.3), "c" * 64 + ":C": Y(-0.2, -0.3), "e" * 64 + ":E": Y(0.5, 0.5, steady=2.0), q + ":Q": L(0.5)}}, open(lab.LONG_FILE, "w")); os.utime(lab.LONG_FILE, (1, 1))
+    reg["sha256"] = {x + ".py": x * 64 for x in "abce"}; reg["strategies"] = {x.upper(): dict(P(quiet=True), file=x + ".py") for x in "abce"}; reg["strategies"].update(D=dict(P(quiet=True), file="d.py"), F=dict(P(quiet=True), file="f.py"))
+    b2 = lambda n: {"backtest": {"status": "ok", "profit_total": 0.0, "trades": n, "timeframe": "5m", "market_change": 0.1}}
+    r, near = lab.bar_moved(reg, {"C": b2(4), "D": b2(4), "F": b2(0)}, d)
+    check("back tomorrow: up over the years, steadiest first, then a young one with a few trades", near == ["E", "A", "B", "D"], near)
     # the queue: the good long record goes first
     os.makedirs(os.path.join(t, "strategies")); lab.PUB = t; lab.GATE_BETWEEN = True; lab.COLLECTION_PER_DAY = 1
     pre = lambda pt, n=40: {"on": "2026-12-30", "bt": {"status": "ok", "profit_total": pt, "trades": n, "timeframe": "5m"}}
@@ -54,6 +72,6 @@ f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "strategy-lab
 if os.path.exists(f):
     j = json.load(open(f)); rows = j["records"]
     check(f"the file itself: {len(rows)} records, each complete", all(len(k.split(":")[0]) == 64 and r["days"] > 0 and r["result"] >= -1 and r["trades"] >= 0 and dt.date.fromisoformat(r["since"]) >= dt.date(2022, 1, 1) for k, r in rows.items()))
-    n = [v(r) for r in rows.values()]; check(f"{n.count('good')} good, {n.count('bad')} bad, {n.count(None)} undecided", n.count("good") >= 5 and n.count("bad") >= 100, (n.count("good"), n.count("bad")))
+    n = [v(r) for r in rows.values()]; check(f"{n.count('good')} good, {n.count('bad')} bad, {n.count(None)} undecided", sum(E(r) is True for r in rows.values()) >= 100 and sum(E(r) is False for r in rows.values()) >= 300 and n.count("good") >= 5 and n.count("bad") >= 100, (n.count("good"), n.count("bad")))
 print("FAILURES:", len(fails), fails)
 sys.exit(1 if fails else 0)
