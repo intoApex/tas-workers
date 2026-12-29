@@ -31,7 +31,7 @@ check("a good one is still parked when its own forward record fails", lab.park_r
 # the years decide who starts (2026-12-30)
 Y = lambda a, b, fine=True, **k: L(a, fine=fine, then={"result": b, "minute_by_minute": fine}, steady=k.pop("steady", 1.0), **k)
 E = lab.long_entry
-check("up on one coin list is enough to start, down on both is not", [E(Y(0.2, -0.3)), E(Y(-0.3, 0.2)), E(Y(-0.1, -0.1))] == [True, True, False])
+check("up, or down by less than 15%, on one coin list is enough to start; worse on both is not", [E(Y(0.2, -0.3)), E(Y(-0.3, 0.2)), E(Y(-0.14, -0.6)), E(Y(-0.6, -0.14)), E(Y(-0.15, -0.15)), E(Y(-0.3, -0.2))] == [True] * 4 + [False] * 2)
 check("no word on a young or quiet file, one not run on both lists, or one that reads the future", [E(Y(-0.5, -0.5, days=364)), E(Y(-0.5, -0.5, trades=29)), E(L(-0.5)), E(Y(9, 9, peeks=True)), E(None)] == [None] * 5)
 check("up on one list: it starts, whatever its last 45 days", lab.park_new(quiet, d, Y(-0.1, 0.2)) is None and lab.park_new(poor, d, Y(0.1, -0.2, fine=False)) is None)
 w = lab.park_new(fine, d, Y(-0.3, -0.6))

@@ -1275,14 +1275,19 @@ PARK_RETEST_DAYS = int(os.environ.get("LAB_PARK_RETEST_DAYS", "30"))
 #   more than 150 trades per 45 days:                          middle -75%,  1% up, 98% lost over 15%, also when its last 45 days were up
 # Of 273 bots that trade that often none is up over its years on either list; of 260 that trade less than 20 times in 45 days 28% are
 # up on both. Trading costs, so trading often loses. So on the spot board:
-#   - the years decide (long_entry): up on at least one coin list, it starts; down on both, it doesn't;
+#   - the years decide (long_entry): better than LONG_NEAR on at least one coin list, it starts; worse on both, it doesn't;
 #   - a file too young or too quiet for that needs one trade in 45 days instead of ten, and at most PARK_MAX_TRADES;
 #   - the ones with the steadiest years start first;
 #   - a running bot that is up on both lists is parked at LONG_PARK, not at the bar: after 90 days down over 15% such bots made a
 #     middle +6% over the next 180 days (37 cases). The leverage board has no long records and keeps its rules.
+# Fifteen versions of these rules were compared the same day (948 bots, 27 moments, "winner": up over 2% on both lists over the next
+# 180 days). Share of winners among the bots let in, and share of all winners caught: the old gate 14.6% and 49%; up on one list and
+# young files up to 150 trades 25.9% and 63%; near misses down to -15% and young files up to 50 trades 26.3% and 70%. A score learned
+# from ten measures did no better on moments it had not seen (14.6% against 14.0%). Of 471 bots over 50 trades per 45 days, 2 are up
+# over their years on both lists.
 PARK_MIN_TRADES = int(os.environ.get("LAB_PARK_MIN_TRADES", "10" if FUT else "1"))
 PARK_MIN_TRADES_SLOW = int(os.environ.get("LAB_PARK_MIN_TRADES_SLOW", "5" if FUT else "1"))
-PARK_MAX_TRADES = int(os.environ.get("LAB_PARK_MAX_TRADES", "0" if FUT else "150"))  # in 45 days; 0: no limit
+PARK_MAX_TRADES = int(os.environ.get("LAB_PARK_MAX_TRADES", "0" if FUT else "50"))  # in 45 days; 0: no limit
 PARK_QUIET_DAYS = int(os.environ.get("LAB_PARK_QUIET_DAYS", "60"))
 SAME_MIN_TRADES = 10  # two backtests with this many trades and the same result to the last digit are the same bot
 
@@ -1311,8 +1316,8 @@ def too_busy(bt):
     """Why a 45-day backtest has too many trades to start a forward record, or None."""
     n = int(bt.get("trades") or 0)
     if not PARK_MAX_TRADES or n <= PARK_MAX_TRADES: return None
-    return (f"its 45-day backtest made {n:,} trades; of 273 bots that trade more than {PARK_MAX_TRADES} times in 45 days, "
-            "none made money over the years after its author last changed it, because every trade costs money")
+    return (f"its 45-day backtest made {n:,} trades; of 471 bots that trade more than 50 times in 45 days, "
+            "2 made money on both of our coin lists over the years after their author last changed them, because every trade costs money")
 
 def park_bar(market):
     """The bar for a result made while the bot's coins moved by market (a fraction, Freqtrade's market_change): PARK_BAR, or the
@@ -1384,15 +1389,15 @@ def long_verdict(r):
     if int(r["days"]) >= LONG_GOOD_DAYS and float(r["result"]) > 0 and r.get("minute_by_minute"): return "good"
     return None
 
-LONG_ENTRY_DAYS, LONG_ENTRY_TRADES, LONG_PARK = 365, 30, -0.30
+LONG_ENTRY_DAYS, LONG_ENTRY_TRADES, LONG_PARK, LONG_NEAR = 365, 30, -0.30, -0.15
 
 def long_entry(r):
-    """Do its years say that this bot may start (2026-12-30)? True: up on at least one of the two coin lists. False: down on both.
+    """Do its years say that this bot may start (2026-12-30)? True: up, or down by less than 15%, on at least one of the two coin lists. False: worse on both.
     None: too young, too few trades, not run on both lists, or it reads future prices."""
     then = (r or {}).get("then") or {}
     if not r or r.get("peeks") or then.get("result") is None: return None
     if int(r.get("days") or 0) < LONG_ENTRY_DAYS or int(r.get("trades") or 0) < LONG_ENTRY_TRADES: return None
-    return float(r["result"]) > 0 or float(then["result"]) > 0
+    return max(float(r["result"]), float(then["result"])) > LONG_NEAR
 
 def long_solid(r):
     """Up over two years or more on both coin lists, settled minute by minute: the best the long record can say."""
@@ -1400,7 +1405,7 @@ def long_solid(r):
     return long_verdict(r) == "good" and bool(then.get("minute_by_minute")) and float(then.get("result") or 0) > 0
 
 def start_rank(bt, long):
-    """Who starts first: solid years, then good ones, then up on one list, each by how steady they were, then the best 45 days."""
+    """Who starts first: solid years, then good ones, then the others whose years let them in, each by how steady they were, then the best 45 days."""
     pt = float((bt or {}).get("profit_total") or 0); st = float((long or {}).get("steady") or 0)
     if long_solid(long): return (3, st, pt)
     if long_verdict(long) == "good": return (2, st, pt)
