@@ -26,11 +26,11 @@ jobs:
         id: candles
         with:
           path: ud/data
-          key: candles-2026-11-names
+          key: candles-2026-11-names-1m
       - if: steps.candles.outputs.cache-hit != 'true'
         run: |
           mkdir -p ud
-          docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" --entrypoint python "$IMAGE" -u /since/since.py data /freqtrade/user_data
+          docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" --entrypoint sh "$IMAGE" -c "python -u /since/since.py data /freqtrade/user_data && python -u /since/since.py minutes /freqtrade/user_data"
           sudo chown -R "$USER" ud; du -sh ud/data
       - uses: actions/upload-artifact@v4
         with: {name: chosen, path: "since/*.json", retention-days: 3}
@@ -53,12 +53,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: chosen, path: since}
       - uses: actions/cache/restore@v4
-        with: {path: ud/data, key: candles-2026-11-names, fail-on-cache-miss: true}
+        with: {path: ud/data, key: candles-2026-11-names-1m, fail-on-cache-miss: true}
       - run: |
           sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap && sudo mkswap -q /mnt/more-swap && sudo swapon /mnt/more-swap || true; free -g | head -3
           mkdir -p out
           docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -v "$PWD/strategy-lab:/app:ro" -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" -v "$PWD/out:/out" --entrypoint python "$IMAGE" \
-            -u /since/since.py run /since/chosen.json /since/dates.json /out/s.json.gz ${{ matrix.shard }} $(python3 -c 'import json; print(json.load(open("since/plan.json"))["shards"])')
+            -u /since/since.py run /since/chosen.json /since/dates.json /out/s.json.gz ${{ matrix.shard }} $(python3 -c 'import json; print(json.load(open("since/plan.json"))["shards"])') fine
           openssl smime -encrypt -aes256 -binary -outform DER -in out/s.json.gz -out "s${{ matrix.shard }}.p7m" since/results.crt
       - uses: actions/upload-artifact@v4
         with: {name: "years-${{ matrix.shard }}", path: "s${{ matrix.shard }}.p7m", retention-days: 7}
