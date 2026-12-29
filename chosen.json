@@ -1,0 +1,1 @@
+[{"name": "BB_RTR", "repo": "jilv220/freqtrade-stuff", "commit": "786f1e7cdea930dc7bfc4fe926e8a9629514e27d", "path": "BB_RTR_dca.py", "sha256": "fe1ff0878fc9722ab510250ab0726057a326090bf4a40ce82e8c1d2bfde291fe", "tf": "5m", "fwd": 48, "warm": {"declared": 400, "used": 999, "timeframe": "5m"}, "id": "BB_RTR"}]
