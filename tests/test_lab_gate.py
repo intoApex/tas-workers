@@ -16,7 +16,7 @@ for d in (lab.COLLECTIONS, lab.PUB, os.path.join(lab.UD, "queue"), os.path.join(
 today = dt.datetime.utcnow().date(); FAR = time.time() + 1e7
 code = lambda c, extra="": f"from freqtrade.strategy import IStrategy\nclass {c}(IStrategy):\n    stoploss = -0.1\n{extra}"
 ok = lambda p, t=50, **k: dict({"status": "ok", "profit_total": p, "trades": t, "timeframe": "1h", "max_drawdown": 0.1, "asks_for": 30}, **k)
-WANT = {"Best": ok(0.4), "Fine": ok(0.1, 60), "Edge": ok(-0.1, 70), "Weak": ok(-0.3), "Quiet": ok(0.0, 2), "Broken": {"status": "error", "error": "Freqtrade stopped on this strategy: ValueError: x"},
+WANT = {"Best": ok(0.4), "Fine": ok(0.1, 60), "Edge": ok(-0.1, 70), "Weak": ok(-0.3), "Quiet": ok(0.0, 0), "Broken": {"status": "error", "error": "Freqtrade stopped on this strategy: ValueError: x"},
         "Copy": ok(0.4), "Hog": {"status": "killed", "error": "stopped by the system"}, "Slow": {"status": "timeout", "error": "did not finish in 900 seconds"},
         "PairA": ok(0.2, 33), "PairB": ok(-0.9, 34)}
 calls = []

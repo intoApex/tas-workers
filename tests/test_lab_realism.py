@@ -228,7 +228,8 @@ for why, then in {"down on the coins of the time": {"result": -0.1, "minute_by_m
     check("today's coins alone are not enough: " + why, at(95, 120, 0.96, dict(LG, then=then))[0] == "candidate")
 check("the chance has to hold on both coin lists", at(95, 36, 0.1, dict(LG, then=dict(LG["then"], chance=0.6)))[0] == "candidate" and at(95, 120, 0.96, dict(LG, then=dict(LG["then"], chance=0.6)))[0] == "proven_paper")
 check("not with a long record that isn't good", at(95, 120, 0.96, dict(LG, verdict=None))[0] == "candidate" and at(95, 36, 0.96, dict(LG, verdict="bad"))[0] == "candidate")
-check("a good long record never replaces the 90 days, the drop limit or a Candidate rule", at(60, 120, 0.96, LG)[0] == "candidate" and at(95, 120, 0.96, LG, dd=0.3)[0] == "candidate" and at(95, 29, 0.96, LG)[0] == "testing")
+check("a good long record never replaces the 90 days, the drop limit or a Candidate rule", at(60, 120, 0.96, LG)[0] == "candidate" and at(95, 120, 0.96, LG, dd=0.3)[0] == "candidate" and at(25, 120, 0.96, LG)[0] == "testing")
+check("its trades count towards the 30 of a Candidate, but only when it is up on both coin lists", at(40, 12, 0.96, LG)[0] == "candidate" and at(40, 12, 0.96, dict(LG, then=None))[0] == "testing" and at(40, 12, 0.96, None)[0] == "testing")
 
 # ---- the harder luck test: the whole list of trades slides together (2026-12-27) ----
 class _Tape:
