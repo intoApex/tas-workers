@@ -214,6 +214,18 @@ b4 = json.loads(json.dumps(base)); b4["live"]["timeframe"] = "1d"; b4["live"]["t
 check("a daily strategy needs 15 trades, not 30", realism.stage(b4, (1, 1))[0] == "candidate")
 b5 = json.loads(json.dumps(base)); b5["realism"]["after_costs"]["profit_total_stressed"] = -0.03; b5["realism"]["holding"]["holding_matched"] = -0.2
 check("down after stressed costs: still testing even though it beats holding", realism.stage(b5, (1, 1))[0] == "testing")
+# proven on paper, and what a long record can stand in for (2026-12-29)
+def at(days, trades, luck, long=None, dd=0.1):
+    b = json.loads(json.dumps(base)); b["days_live"] = days; b["live"].update(trades=trades, max_drawdown_marked=dd); b["realism"]["luck"]["deflated_sharpe"] = luck
+    if long: b["long_record"] = long
+    return realism.stage(b, (1, 1))
+LG = {"verdict": "good", "trades": 616, "chance": 0.033}
+check("90 days, the luck test and a good long record: proven", at(90, 120, 0.96, LG) == ("proven_paper", []), at(90, 120, 0.96, LG))
+check("a full year of forward record does without the long record", at(365, 300, 0.96)[0] == "proven_paper" and at(364, 300, 0.96)[0] == "candidate")
+check("the luck test can be passed on the long record, and its trades count", at(95, 36, 0.1, LG)[0] == "proven_paper", at(95, 36, 0.1, LG))
+check("not with a chance over 5%, nor with none worked out", at(95, 36, 0.1, dict(LG, chance=0.053))[0] == "candidate" and at(95, 36, 0.1, dict(LG, chance=None))[0] == "candidate")
+check("not with a long record that isn't good", at(95, 120, 0.96, dict(LG, verdict=None))[0] == "candidate" and at(95, 36, 0.96, dict(LG, verdict="bad"))[0] == "candidate")
+check("a good long record never replaces the 90 days, the drop limit or a Candidate rule", at(60, 120, 0.96, LG)[0] == "candidate" and at(95, 120, 0.96, LG, dd=0.3)[0] == "candidate" and at(95, 29, 0.96, LG)[0] == "testing")
 
 # ---- the harder luck test: the whole list of trades slides together (2026-12-27) ----
 class _Tape:

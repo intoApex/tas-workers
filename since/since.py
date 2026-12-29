@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""The long record: each public strategy from the day after its author last changed the file, one calendar year at a time.
+
+Every price after that day is new to the author, so this is years of out-of-sample record instead of weeks. Same code path as
+the Strategy Lab (lab.backtest): its 20 coins, $1,000, five trades, fees. See README.md. Four steps:
+
+  since.py dates bots.json OUT           the day each file last changed (git history, no file is run)
+  since.py data  DIR                     Binance's public monthly candle files as Freqtrade data
+  since.py minutes DIR                   the 1-minute candles, for the strict pass
+  since.py run   bots.json DATES OUT SHARD SHARDS [fine]     inside the Freqtrade image, /app = strategy-lab; fine = minute
+                                         by minute, plus Freqtrade's lookahead check on 90 days of 2024
+"""
+import concurrent.futures as cf, csv, datetime as dt, gzip, hashlib, io, json, os, re, subprocess, sys, time, urllib.error, urllib.request, zipfile
+
+COINS = "BTC ETH SOL BNB XRP DOGE ADA AVAX LINK LTC DOT TRX BCH NEAR UNI ATOM ETC FIL APT ARB".split()
+SINCE = {"5m": "2021-11", "15m": "2021-11", "30m": "2021-11", "1h": "2021-06", "4h": "2019-01", "1d": "2019-01"}  # warm-up included
+LAST = "2026-11"; END = dt.date(2026, 11, 7); FIRST = dt.date(2022, 1, 1)   # the Lab's own records start on November 7
+UA = {"User-Agent": "TradingAgentStack-strategy-lab/1.0 (+https://tradingagentstack.com/about/)"}
+
+
+def get(url, tries=4):
+    for i in range(tries):
+        try: return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120).read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return None
+            if i == tries - 1: raise
+        except Exception:
+            if i == tries - 1: raise
+        time.sleep(2 * (i + 1))
+
+
+def dates(bots, out):
+    repos = {}
+    for b in bots: repos.setdefault((b["repo"], b["commit"]), []).append(b)
+    def one(item):
+        (repo, commit), bs = item; d = f"/tmp/repos/{repo.replace('/', '__')}"; r = {}
+        env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+        try:
+            subprocess.run(["git", "clone", "-q", "--filter=blob:none", "--no-checkout", f"https://github.com/{repo}", d], check=True, timeout=400, env=env, capture_output=True)
+            for b in bs:
+                p = subprocess.run(["git", "-C", d, "log", "-1", "--format=%cI %aI", commit if commit != "main" else "HEAD", "--", b["path"]], capture_output=True, text=True, timeout=300, env=env)
+                if p.returncode or not p.stdout.strip():  # the pinned commit may not be on a branch any more
+                    subprocess.run(["git", "-C", d, "fetch", "-q", "--filter=blob:none", "origin", commit], capture_output=True, timeout=300, env=env)
+                    p = subprocess.run(["git", "-C", d, "log", "-1", "--format=%cI %aI", commit, "--", b["path"]], capture_output=True, text=True, timeout=300, env=env)
+                if p.stdout.strip(): r[b["id"]] = max(x[:10] for x in p.stdout.split())
+        except Exception as e: print("no history:", repo, repr(e)[:120], flush=True)
+        subprocess.run(["rm", "-rf", d]); return r
+    os.makedirs("/tmp/repos", exist_ok=True); res = {}
+    with cf.ThreadPoolExecutor(12) as pool:
+        for r in pool.map(one, repos.items()): res.update(r)
+    json.dump(res, open(out, "w")); print(len(res), "of", len(bots), "files dated")
+
+
+def data(folder):
+    import pandas as pd
+    d = os.path.join(folder, "data", "binance"); os.makedirs(d, exist_ok=True)
+    def months(a, b):
+        y, m = map(int, a.split("-"))
+        while f"{y}-{m:02d}" <= b: yield f"{y}-{m:02d}"; y, m = (y, m + 1) if m < 12 else (y + 1, 1)
+    def one(job):
+        coin, tf, mo = job
+        raw = get(f"https://data.binance.vision/data/spot/monthly/klines/{coin}USDT/{tf}/{coin}USDT-{tf}-{mo}.zip")
+        if raw is None: return job, []
+        z = zipfile.ZipFile(io.BytesIO(raw)); rows = []
+        for k in csv.reader(io.TextIOWrapper(z.open(z.namelist()[0]))):
+            if not k[0].isdigit(): continue
+            t = int(k[0]); t = t // 1000 if t > 10 ** 14 else t   # microseconds since 2025
+            rows.append((t, float(k[1]), float(k[2]), float(k[3]), float(k[4]), float(k[5])))
+        return job, rows
+    with cf.ThreadPoolExecutor(32) as pool:
+        for tf, first in SINCE.items():
+            got = {}
+            for (c, _, mo), rows in pool.map(one, [(c, tf, mo) for c in COINS for mo in months(first, LAST)]): got.setdefault(c, []).extend(rows)
+            for c, rows in got.items():
+                f = pd.DataFrame(sorted(set(rows)), columns=["date", "open", "high", "low", "close", "volume"])
+                f["date"] = pd.to_datetime(f["date"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+                f.to_feather(os.path.join(d, f"{c}_USDT-{tf}.feather"), compression="lz4")
+            print(tf, sum(map(len, got.values())), "candles", flush=True)
+
+
+def minutes(folder):
+    """The 1-minute candles, one coin at a time (52 million rows)."""
+    import numpy as np, pandas as pd
+    d = os.path.join(folder, "data", "binance"); os.makedirs(d, exist_ok=True)
+    mos = [f"{y}-{m:02d}" for y in range(2021, 2027) for m in range(1, 13) if "2021-11" <= f"{y}-{m:02d}" <= LAST]
+    def one(j):
+        raw = get(f"https://data.binance.vision/data/spot/monthly/klines/{j[0]}USDT/1m/{j[0]}USDT-1m-{j[1]}.zip")
+        if raw is None: return None
+        f = pd.read_csv(io.BytesIO(raw), compression="zip", header=None, usecols=range(6), names=["date", "open", "high", "low", "close", "volume"], low_memory=False)
+        f = f[pd.to_numeric(f["date"], errors="coerce").notna()].astype({"date": "int64", **{c: "float64" for c in ("open", "high", "low", "close", "volume")}})
+        f["date"] = np.where(f["date"] > 10 ** 14, f["date"] // 1000, f["date"]); return f
+    with cf.ThreadPoolExecutor(8) as pool:
+        for c in COINS:
+            f = pd.concat([x for x in pool.map(one, [(c, m) for m in mos]) if x is not None]).drop_duplicates("date").sort_values("date").reset_index(drop=True)
+            f["date"] = pd.to_datetime(f["date"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+            f.to_feather(os.path.join(d, f"{c}_USDT-1m.feather"), compression="lz4"); print(c, len(f), flush=True)
+
+
+def config():
+    """The Lab's config, with prices and the coin list read from Binance's public data host (api.binance.com refuses US servers)."""
+    import ccxt
+    fm = ccxt.binance().describe()["options"].get("fetchMarkets")
+    c = json.load(open("/app/config.json"))
+    c["exchange"]["ccxt_config"] = {"options": {"fetchMarkets": {"types": ["spot"]} if isinstance(fm, dict) else ["spot"], "fetchCurrencies": False, "fetchMargins": False},
+                                    "urls": {"api": {"public": "https://data-api.binance.vision/api/v3"}}}
+    json.dump(c, open("/tmp/config.json", "w")); return "/tmp/config.json"
+
+
+def run(bots, day, out, shard, shards, fine=False):
+    sys.path.insert(0, "/app"); import lab
+    lab.CFG = config(); work = [b for i, b in enumerate(b for b in bots if b["id"] in day) if i % shards == shard]
+    zips = {}; res = {}; t0 = time.time(); workers = 2 if fine else os.cpu_count() or 2
+    def source(b):
+        k = (b["repo"], b["commit"])
+        if k not in zips: zips[k] = zipfile.ZipFile(io.BytesIO(get(f"https://codeload.github.com/{b['repo']}/zip/{b['commit'] if b['commit'] != 'main' else 'refs/heads/main'}")))
+        z = zips[k]; raw = z.read(z.namelist()[0].split("/")[0] + "/" + b["path"])
+        return raw if b["sha256"] in (None, hashlib.sha256(raw).hexdigest()) else None
+    jobs = []
+    for b in work:
+        try: raw = source(b)
+        except Exception as e: res[b["id"]] = {"error": "not fetched: " + repr(e)[:80]}; continue
+        if raw is None: res[b["id"]] = {"error": "the file is not the one the Lab froze"}; continue
+        f = f"/tmp/s/{b['id']}"; os.makedirs(f, exist_ok=True); open(f"{f}/{b['name']}.py", "wb").write(raw)
+        start = max(FIRST, dt.date.fromisoformat(day[b["id"]]) + dt.timedelta(days=1)); res[b["id"]] = {"since": str(start), "sha256": hashlib.sha256(raw).hexdigest(), "years": {}}
+        for y in range(start.year, END.year + 1):
+            a, e = max(start, dt.date(y, 1, 1)), min(END, dt.date(y + 1, 1, 1))
+            if (e - a).days >= 30: jobs.append((b, y, a, e))
+        if fine:  # does it read candles that had not closed yet? 90 days of a year with plenty of trades, all coins
+            a = max(start, dt.date(2024, 1, 1)); jobs.append((b, "peek", a, a + dt.timedelta(days=90)))
+    zips.clear()
+    def one(j):
+        b, y, a, e = j; t = time.time(); bd = f"/tmp/bt/{b['id']}-{y}"
+        if y == "peek":
+            v, d = lab.la_run(b["name"], a, e, [c + "/USDT" for c in COINS], out_csv=f"/tmp/la-{b['id']}.csv", spath=f"/tmp/s/{b['id']}", min_trades=5, timeout=3000)
+            return j, {"status": "ok", "peeks": v, "row": d, "secs": round(time.time() - t)}
+        r = lab.backtest(b["name"], a, end=e, bdir=bd, spath=f"/tmp/s/{b['id']}", timeout=3600 if fine else 700, keep=True, warm=b.get("warm"), detail="1m" if fine else None)
+        s = r.pop("_raw", None) or {}
+        r["t"] = [[x["pair"].split("/")[0], x["open_timestamp"], x["close_timestamp"], round(x["profit_ratio"], 5), round(x["profit_abs"], 3)] for x in s.get("trades") or []]
+        r["secs"] = round(time.time() - t); subprocess.run(["rm", "-rf", bd]); return j, r
+    print(len(work), "bots,", len(jobs), "years,", workers, "at once", flush=True); bad = 0
+    with cf.ThreadPoolExecutor(workers) as pool:
+        for i, ((b, y, a, e), r) in enumerate(pool.map(one, jobs)):
+            res[b["id"]]["years"][y] = {"from": str(a), "to": str(e), **r}; bad += r.get("status") != "ok"
+            if i % 20 == 0: print(f"{i + 1} of {len(jobs)}, {bad} did not run, {time.time() - t0:.0f} s", flush=True)
+    with gzip.open(out, "wt") as f: json.dump(res, f)
+    print("done:", len(jobs), "years,", bad, "did not run,", f"{time.time() - t0:.0f} s;", "slowest", max([r["secs"] for x in res.values() for r in x.get("years", {}).values()] or [0]), "s")
+
+
+if __name__ == "__main__":
+    a = sys.argv
+    if a[1] == "dates": dates(json.load(open(a[2])), a[3])
+    elif a[1] == "data": data(a[2])
+    elif a[1] == "minutes": minutes(a[2])
+    else: run(json.load(open(a[2])), json.load(open(a[3])), a[4], int(a[5]), int(a[6]), len(a) > 7 and a[7] == "fine")
