@@ -1,1 +1,1 @@
-{"shards": 14, "list": "bots-fine.json", "fine": true, "to": "pilot/since-coins-fine", "try": 1}
+{"shards": 16, "list": "bots-rest.json", "fine": false, "to": "pilot/since-coins-rest", "try": 1}
