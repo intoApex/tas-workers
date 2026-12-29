@@ -1,0 +1,13 @@
+{
+ "repo": "IvPalmer/Master-Trader",
+ "commit": "38d97d515122dafbd9a4fb9b2a4f21b7999746c9",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 5,
+ "added": "2026-12-29",
+ "why": "21 strategies the Lab didn't have (17 spot, 4 leverage), 1 stars, updated 2026-12-29",
+ "found_by": "find_collections.py"
+}
