@@ -181,6 +181,18 @@ check("and the best coin-flip does not", max(v for k, v in d_edge.items() if k !
 short = dict(noise, newbie=stat(series(0.002, 12)))
 _, hs = realism.luck_bar(short)
 check("a record under 20 days counts as tried but not in the spread", hs["window_days"] == 90 and hs["distinct_tries"] == 151, hs)
+# each record against the luck of its own length (2026-12-29): new bots keep the window short, and that must not hold a long record down
+young = {f"y{i}": stat(list(0.01 * rng.standard_normal(21))) for i in range(120)}
+board = dict(young, **{f"o{i}": stat(list(0.01 * rng.standard_normal(1400))) for i in range(40)})
+_, hb = realism.luck_bar(board)
+b21, b90, b1400 = (realism.luck_bar_at(hb, d) for d in (21, 90, 1400))
+check("at the window's own length the bar is the one luck_bar gives", abs(b21 - realism.luck_bar(board)[0]) < 1e-3, (b21, realism.luck_bar(board)[0]))
+check("a longer record faces a lower bar, a shorter one a higher bar", b1400 < b90 < b21 < realism.luck_bar_at(hb, 12), (b1400, b90, b21))
+real = {"spread": 0.3, "noise_floor": 0.2, "distinct_tries": 100}
+check("a real spread between the strategies is never averaged away", realism.luck_bar_at(real, 10 ** 6) > 0.99 * math.sqrt(0.3 ** 2 - 0.2 ** 2) * realism._expected_max(100))
+good = realism.deflated_sharpe(dict(board, good=stat(series(0.0035, 1400))))[0]  # a daily Sharpe ratio of 0.35 for almost four years
+check("a strong four-year record passes on a board full of new bots", good["good"] >= 0.95, good["good"])
+check("and none of the 160 coin-flips does", max(v for k, v in good.items() if k != "good") < 0.95)
 st = realism.daily_stats(None, np.array([1000.0 * (1.001 ** i) + (5 if i % 2 else 0) for i in range(24 * 40)]))
 check("daily statistics from an hourly wallet", st and st["days"] == 39 and st["sr"] > 0, st)
 

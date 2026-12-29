@@ -126,6 +126,18 @@ def offered_all(results=None):
     return offered(results) + [n + HL_SUFFIX for n in hl_picks(results)]
 
 
+# Setting names from before Freqtrade 2022.4. Spot still takes them with a warning; for perpetuals Freqtrade stops at the first one.
+# ClucHAnix_hhll's Hyperliquid copy did that 688 times between 2026-12-24 and 2026-12-28, every ten minutes, and never ran.
+OLD_SETTINGS = {"use_sell_signal", "sell_profit_only", "sell_profit_offset", "ignore_roi_if_buy_signal"}
+QUICK_EXIT = 180        # seconds: a copy that stops sooner than this never got going
+QUICK_EXITS_MAX = 5     # this many in a row and it is tried once a day from then on; status.json says so
+
+
+def next_try(quick, restarts, t):
+    """When a stopped copy starts again: later each time, up to 10 minutes; a day later once it keeps failing at the start."""
+    return t + (86400 if quick >= QUICK_EXITS_MAX else min(600, 30 * 2 ** min(restarts, 5)))
+
+
 def hl_refusal(src):
     """Why a strategy file can't run as written on Hyperliquid, or None. Reads it, never runs it."""
     import ast
@@ -138,6 +150,9 @@ def hl_refusal(src):
     for n in ast.walk(tree):
         if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and re.search(r"USDT|BUSD", n.value):
             return "it writes Binance's USDT pairs into its code, and Hyperliquid trades in USDC"
+        old = next((t.id for t in (n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) else []) if getattr(t, "id", None) in OLD_SETTINGS), None)
+        if old:
+            return f"it uses {old}, an old setting name that Freqtrade refuses for perpetuals"
         if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "startup_candle_count" for t in n.targets):
             v = n.value.value if isinstance(n.value, ast.Constant) else None
             if isinstance(v, int) and v > HL_STARTUP_MAX:
@@ -457,7 +472,7 @@ def main():
         if kind == "wait":
             waits[n] = when
     book = Book(UD, list(runs))
-    procs, state = {}, {n: {"restarts": 0, "next_start": 0.0, "since": None, "last_exit": None} for n in runs}
+    procs, state = {}, {n: {"restarts": 0, "next_start": 0.0, "since": None, "last_exit": None, "started": 0.0, "quick": 0} for n in runs}
 
     def status():
         out = {}
@@ -468,6 +483,7 @@ def main():
             out[n] = {"running": alive, "since": state[n]["since"], "restarts": state[n]["restarts"],
                       **({"memory_mb": proc_rss_mb(p.pid)} if alive else {}),
                       **({"last_exit": state[n]["last_exit"]} if state[n]["last_exit"] else {}),
+                      **({"does_not_start": f"it stopped within {QUICK_EXIT} seconds {state[n]['quick']} times in a row; tried once a day"} if state[n]["quick"] >= QUICK_EXITS_MAX else {}),
                       **({"starts_at": iso(w)} if w else {"record_since": (load_json(os.path.join(runs[n], "started.json"), {}) or {}).get("started")})}
         return out
 
@@ -512,7 +528,8 @@ def main():
                 continue
             if p is not None:  # it stopped: wait longer each time, up to 10 minutes
                 state[n]["restarts"] += 1
-                state[n]["next_start"] = t + min(600, 30 * 2 ** min(state[n]["restarts"], 5))
+                state[n]["quick"] = state[n]["quick"] + 1 if t - state[n]["started"] < QUICK_EXIT else 0
+                state[n]["next_start"] = next_try(state[n]["quick"], state[n]["restarts"], t)
                 state[n]["last_exit"] = exit_note(d, p.returncode)
                 log(n, "exited with", p.returncode, "| restart", state[n]["restarts"], "|", " / ".join(state[n]["last_exit"]["log"]) or "-")
                 procs.pop(n)
@@ -522,6 +539,7 @@ def main():
                                              "--db-url", f"sqlite:///{d}/paper.sqlite", "--logfile", os.path.join(d, "freqtrade.log")],
                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=run_env())
                 state[n]["since"] = now()
+                state[n]["started"] = t
         write_status()
         if t - checked >= 600:  # the lab's results move once a day: when its picks change, start again with the new list
             checked = t
