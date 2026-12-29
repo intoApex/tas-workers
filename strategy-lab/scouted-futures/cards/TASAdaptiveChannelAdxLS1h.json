@@ -1,0 +1,24 @@
+{
+ "id": "TASAdaptiveChannelAdxLS1h",
+ "title": "Adaptive channel breakout (20-bar extremes minus/plus 3.2 ATR) with an ADX regime, 10-candle time exit, long and short (MarkitTick)",
+ "found": "2026-12-29",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/JSj4wE97-Adaptive-Channel-Breakout-MarkitTick/",
+  "author": "MarkitTick",
+  "note": "Defaults stated: lookback 20, ATR x3.2, ADX threshold 25, time exit 10 bars. No results quoted."
+ },
+ "rules": "Upper = highest high(20) - 3.2 ATR; lower = lowest low(20) + 3.2 ATR. Regime: ADX > 25 with DI direction = Bull/Bear, else Range. Close crosses over upper in Bull or Range: long. Close crosses under lower in Bear or Range: short. Close after 10 candles; 2 ATR stop.",
+ "assumptions": [
+  "1-hour candles (ours)",
+  "ADX and DI length 14 (ours)",
+  "ATR over the 20-candle lookback (ours)",
+  "The 10-candle time exit closes the trade (the script only marks it)",
+  "A 2 ATR stop from the signal close (ours; the script only suggests the opposite band)"
+ ],
+ "why": "A volatility-adjusted breakout with a regime switch and a short holding time; different from the Donchian bots already running.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "breakout",
+ "expected_trades_30d": 80
+}

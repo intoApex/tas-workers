@@ -1,0 +1,23 @@
+{
+ "id": "TASHeikinSupertrendAtrLong1h",
+ "title": "Heikin Ashi turns green with the Supertrend up, 1.5 ATR stop, 3 ATR target, long only",
+ "found": "2026-12-29",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/7D57WD1f-Heiken-Ashi-ATR-Strategy",
+  "author": "author not shown on the page",
+  "note": "Heiken Ashi + Super Trend Reversal, suggested for 1h, 4h and daily; 1:2 risk to reward. No results quoted."
+ },
+ "rules": "Heikin Ashi candle turns green while the Supertrend is up: buy. Stop 1.5 ATR under entry, target 3 ATR over it; also sell when Heikin Ashi is red and the Supertrend has turned down.",
+ "assumptions": [
+  "ATR(14), Wilder's smoothing, from the signal candle (ours)",
+  "Supertrend ATR 10 x3 on hl2 (ours, the usual values)",
+  "1-hour candles (first of the three suggested)",
+  "The Lab's 20 coins on spot"
+ ],
+ "why": "A popular pairing (Heikin Ashi with Supertrend) with a full stop and target; the Lab's Supertrend bots have no Heikin Ashi trigger.",
+ "timeframe": "1h",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 120
+}

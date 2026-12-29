@@ -1,0 +1,22 @@
+{
+ "id": "TASDailyBreakoutRLadder1d",
+ "title": "Daily trend breakout over the 5-day high, R-ladder trailing stop, long only (Algonney)",
+ "found": "2026-12-29",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/rnYfjVk4-Daily-Trend-Breakout-R-Ladder-Trail/",
+  "author": "Algonney",
+  "note": "Author-reported: +75.2% net on 5 USDT perpetuals at 1x, 313 trades, PF 1.37, win rate 30%, max DD -15.9%, after fees and slippage. A 4h version lost money."
+ },
+ "rules": "Daily: EMA 50 above EMA 200, close above EMA 50 and above the highest high of the 5 previous candles: buy. Stop 1.5 ATR(14) under entry (1R); at +1R the stop goes to entry, each further +1R raises it 1R. Sell on a daily close under EMA 20.",
+ "assumptions": [
+  "The Lab's 20 coins on spot instead of 5 perpetuals at 1x",
+  "ATR(14) with Wilder's smoothing, from the signal candle (ours)",
+  "The ladder counts whole R steps from the highest price since entry (ours)"
+ ],
+ "why": "A fully stated daily trend system with a published multi-coin test after costs; a ladder trail the Lab doesn't run yet.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 15
+}

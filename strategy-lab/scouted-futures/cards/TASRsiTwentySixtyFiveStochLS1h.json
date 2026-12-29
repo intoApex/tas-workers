@@ -1,0 +1,24 @@
+{
+ "id": "TASRsiTwentySixtyFiveStochLS1h",
+ "title": "RSI 20/65 with Stochastic 25/75 and a 200 EMA side filter, 4% stop, 6% target, long and short (malli_007)",
+ "found": "2026-12-29",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/pIrgsDpT-Optimized-BTC-Mean-Reversion-RSI-20-65",
+  "author": "malli_007",
+  "note": "Published Dec 13, 2025 as an optimized BTC mean-reversion system for intraday and swing trading; no results quoted here."
+ },
+ "rules": "Long: RSI(14) < 20, Stochastic < 25, close above EMA 200. Short: RSI(14) > 65, Stochastic > 75, close below EMA 200. Fixed 4% stop and 6% target from entry.",
+ "assumptions": [
+  "Stochastic %K 14 smoothed 3 (ours)",
+  "1-hour candles (ours; the page says all timeframes)",
+  "Strictly on the right side of the 200 EMA (the page allows an unsized deviation)",
+  "Same 4%/6% for shorts (ours)",
+  "1x leverage on the Lab's 20 coin perpetuals"
+ ],
+ "why": "A fully numbered mean-reversion rule with asymmetric RSI levels; the Lab has no 20/65 RSI bot.",
+ "timeframe": "1h",
+ "board": "futures",
+ "family": "mean_reversion",
+ "expected_trades_30d": 40
+}

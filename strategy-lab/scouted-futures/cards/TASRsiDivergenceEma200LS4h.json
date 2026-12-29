@@ -1,0 +1,24 @@
+{
+ "id": "TASRsiDivergenceEma200LS4h",
+ "title": "RSI divergence with the 200 EMA trend, stop beyond the swing, 2 ATR target, long and short (PinegenAI)",
+ "found": "2026-12-29",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/8oH4qCeH-RSI-Divergence-EMA-Trend-Filter/",
+  "author": "PinegenAI",
+  "note": "Divergences acted on only with the 200 EMA trend; ATR stop beyond the signal swing, take profit 2x ATR. No results quoted."
+ },
+ "rules": "Swing low/high with 4 candles each side. Bullish divergence (lower swing low, higher RSI) above EMA 200: long. Bearish divergence (higher swing high, lower RSI) below EMA 200: short. Stop 1 ATR beyond the swing, target 2 ATR from entry.",
+ "assumptions": [
+  "RSI(14) and ATR(14), Wilder's smoothing (ours)",
+  "Stop 1 ATR beyond the swing (ours; the page doesn't give the multiplier)",
+  "4-hour candles with a swing lookback of 4 (the author suggests 3-4 below daily)",
+  "Consecutive swings compared, no distance limit (ours)",
+  "1x leverage on the Lab's 20 coin perpetuals"
+ ],
+ "why": "Divergence is one of the most taught setups; this version is trend-filtered and has a complete stop and target.",
+ "timeframe": "4h",
+ "board": "futures",
+ "family": "mean_reversion",
+ "expected_trades_30d": 30
+}
