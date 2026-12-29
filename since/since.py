@@ -12,6 +12,11 @@ import concurrent.futures as cf, csv, datetime as dt, gzip, hashlib, io, json, o
 
 COINS = "BTC ETH SOL BNB XRP DOGE ADA AVAX LINK LTC DOT TRX BCH NEAR UNI ATOM ETC FIL APT ARB".split()
 SINCE = {"5m": "2021-11", "15m": "2021-11", "30m": "2021-11", "1h": "2021-06", "4h": "2019-01", "1d": "2019-01"}  # warm-up included
+BY_YEAR = {int(y): c for y, c in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "coins-by-year.json"))).items()}  # the 20 most traded each December
+COINS = sorted(set().union(*map(set, BY_YEAR.values())))
+# LUNAUSDT is two coins: the one that died in May 2022 and the new one listed under the same name on May 31. Without this cut
+# a trade left open in the dead coin would "recover" from $0.00005 to $9.
+CUT = {"LUNA": ("2022-05-13", "2023-01-01")}
 LAST = "2026-11"; END = dt.date(2026, 11, 7); FIRST = dt.date(2022, 1, 1)   # the Lab's own records start on November 7
 UA = {"User-Agent": "TradingAgentStack-strategy-lab/1.0 (+https://tradingagentstack.com/about/)"}
 
@@ -72,6 +77,8 @@ def data(folder):
             for c, rows in got.items():
                 f = pd.DataFrame(sorted(set(rows)), columns=["date", "open", "high", "low", "close", "volume"])
                 f["date"] = pd.to_datetime(f["date"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+                if c in CUT: f = f[(f["date"] < CUT[c][0]) | (f["date"] >= CUT[c][1])].reset_index(drop=True)
+                if not len(f): print("no", tf, "candles for", c, flush=True); continue
                 f.to_feather(os.path.join(d, f"{c}_USDT-{tf}.feather"), compression="lz4")
             print(tf, sum(map(len, got.values())), "candles", flush=True)
 
@@ -89,24 +96,26 @@ def minutes(folder):
         f["date"] = np.where(f["date"] > 10 ** 14, f["date"] // 1000, f["date"]); return f
     with cf.ThreadPoolExecutor(8) as pool:
         for c in COINS:
-            f = pd.concat([x for x in pool.map(one, [(c, m) for m in mos]) if x is not None]).drop_duplicates("date").sort_values("date").reset_index(drop=True)
+            use = {f"{y}-{m:02d}" for y in BY_YEAR if c in BY_YEAR[y] for m in range(1, 13)} | {f"{y - 1}-{m}" for y in BY_YEAR if c in BY_YEAR[y] for m in (11, 12)}
+            f = pd.concat([x for x in pool.map(one, [(c, m) for m in mos if m in use]) if x is not None]).drop_duplicates("date").sort_values("date").reset_index(drop=True)
             f["date"] = pd.to_datetime(f["date"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+            if c in CUT: f = f[(f["date"] < CUT[c][0]) | (f["date"] >= CUT[c][1])].reset_index(drop=True)
             f.to_feather(os.path.join(d, f"{c}_USDT-1m.feather"), compression="lz4"); print(c, len(f), flush=True)
 
 
-def config():
+def config(year):
     """The Lab's config, with prices and the coin list read from Binance's public data host (api.binance.com refuses US servers)."""
     import ccxt
     fm = ccxt.binance().describe()["options"].get("fetchMarkets")
-    c = json.load(open("/app/config.json"))
+    c = json.load(open("/app/config.json")); c["exchange"]["pair_whitelist"] = [x + "/USDT" for x in BY_YEAR[year]]; c["pairlists"] = [{"method": "StaticPairList", "allow_inactive": True}]  # delisted coins too
     c["exchange"]["ccxt_config"] = {"options": {"fetchMarkets": {"types": ["spot"]} if isinstance(fm, dict) else ["spot"], "fetchCurrencies": False, "fetchMargins": False},
                                     "urls": {"api": {"public": "https://data-api.binance.vision/api/v3"}}}
-    json.dump(c, open("/tmp/config.json", "w")); return "/tmp/config.json"
+    json.dump(c, open(f"/tmp/config-{year}.json", "w")); return f"/tmp/config-{year}.json"
 
 
 def run(bots, day, out, shard, shards, fine=False):
     sys.path.insert(0, "/app"); import lab
-    lab.CFG = config(); work = [b for i, b in enumerate(b for b in bots if b["id"] in day) if i % shards == shard]
+    work = [b for i, b in enumerate(b for b in bots if b["id"] in day) if i % shards == shard]
     zips = {}; res = {}; t0 = time.time(); workers = 2 if fine else os.cpu_count() or 2
     def source(b):
         k = (b["repo"], b["commit"])
@@ -123,8 +132,6 @@ def run(bots, day, out, shard, shards, fine=False):
         for y in range(start.year, END.year + 1):
             a, e = max(start, dt.date(y, 1, 1)), min(END, dt.date(y + 1, 1, 1))
             if (e - a).days >= 30: jobs.append((b, y, a, e))
-        if fine:  # does it read candles that had not closed yet? 90 days of a year with plenty of trades, all coins
-            a = max(start, dt.date(2024, 1, 1)); jobs.append((b, "peek", a, a + dt.timedelta(days=90)))
     zips.clear()
     def one(j):
         b, y, a, e = j; t = time.time(); bd = f"/tmp/bt/{b['id']}-{y}"
@@ -136,9 +143,11 @@ def run(bots, day, out, shard, shards, fine=False):
         r["t"] = [[x["pair"].split("/")[0], x["open_timestamp"], x["close_timestamp"], round(x["profit_ratio"], 5), round(x["profit_abs"], 3)] for x in s.get("trades") or []]
         r["secs"] = round(time.time() - t); subprocess.run(["rm", "-rf", bd]); return j, r
     print(len(work), "bots,", len(jobs), "years,", workers, "at once", flush=True); bad = 0
-    with cf.ThreadPoolExecutor(workers) as pool:
-        for i, ((b, y, a, e), r) in enumerate(pool.map(one, jobs)):
-            res[b["id"]]["years"][y] = {"from": str(a), "to": str(e), **r}; bad += r.get("status") != "ok"
+    i = -1
+    for year in sorted({j[1] for j in jobs}):  # one year at a time: each has its own 20 coins
+        lab.CFG = config(year); part = [j for j in jobs if j[1] == year]; pool = cf.ThreadPoolExecutor(workers)
+        for (b, y, a, e), r in pool.map(one, part):
+            i += 1; res[b["id"]]["years"][y] = {"from": str(a), "to": str(e), **r}; bad += r.get("status") != "ok"
             if i % 20 == 0: print(f"{i + 1} of {len(jobs)}, {bad} did not run, {time.time() - t0:.0f} s", flush=True)
     with gzip.open(out, "wt") as f: json.dump(res, f)
     print("done:", len(jobs), "years,", bad, "did not run,", f"{time.time() - t0:.0f} s;", "slowest", max([r["secs"] for x in res.values() for r in x.get("years", {}).values()] or [0]), "s")

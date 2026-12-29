@@ -1,1 +1,1 @@
-{"shards": 20, "bots": 143, "try": 1, "pass": "the rest that could be up, minute by minute"}
+{"shards": 2, "list": "bots-fine.json", "only": ["ClucHAnix_hhll", "BB_RTR"], "fine": true, "to": "pilot/since-coins-smoke", "try": 1}
