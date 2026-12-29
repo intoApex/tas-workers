@@ -9,12 +9,25 @@ First made on December 29, 2026, on GitHub's runners: 2,143 strategies, 4,695 st
 
 1. **Candle by candle, everything.** One run per calendar year with a fresh $1,000, on the Lab's 20 coins with its fees and rules.
 2. **Minute by minute, the leaders.** Everything still up after another 0.2% off every round trip is run again with 1-minute candles,
-   plus a lookahead check. This matters: one strategy made 254 times its money candle by candle and lost all of it minute by minute.
+   plus a lookahead check, and so is everything that could be up (392 files so far). This matters: one strategy made 254 times its money candle by candle and lost all of it minute by minute.
 3. **The crash of October 10 and 11, 2025 is left out.** Some coins printed a fraction of their price for a minute, and some dip
    buyers made up to four times their money there. Nobody could count on those prices.
-4. **Chance.** All 685 strategies with two years and 100 trades are compared with worlds in which none has an edge: the calendar is
-   reshuffled in 10-day blocks 3,000 times for all of them together, and steady losers keep their losses (after Hansen, 2005).
-   `chance` is how often the best of them would look at least this good.
+4. **The coins of the time.** The Lab trades today's 20 biggest coins, which are the ones that lasted, and that flatters bots that buy
+   dips. So every file is run again on the 20 USDT pairs that were the most traded on Binance in the December before each year
+   (`coins.py`, `coins-by-year.json`), LUNA, FTM, MATIC and others that died or were delisted included: candle by candle, then minute
+   by minute for everything that could be up. `SINCE_COINS=then` does it. This is `then` in the file.
+5. **Chance.** All strategies with two years and 100 trades (683 on today's coins, 688 on the coins of the time) are compared with
+   worlds in which none has an edge: the calendar is reshuffled in 10-day blocks 3,000 times for all of them together, and steady
+   losers keep their losses (after Hansen, 2005). `chance` is how often the best of them would look at least this good.
 
-What it can't tell: the coins are today's 20, so coins that died on the way are missing, which flatters bots that buy dips. A backtest
-fills orders at the candle's price; real orders in a fast fall can fill worse.
+What came out, for the 655 different strategies with two years and 50 trades on both coin lists: on today's coins 22% are up and
+the middle one turned $1,000 into $190; on the coins of the time 13% are up and the middle one has $117 left. Of the 156 that are up
+over two years on today's coins, minute by minute, 83 are up on both. Seven files beat chance (5% or less) on today's coins. None does on
+the coins of the time, where the best has an 18% chance of being luck.
+
+Corrected on December 29, 2026: the first version added up a day's losses instead of compounding them, so five losses of 20% in a
+day became a loss of everything. Most records moved by about 1%, some of the worst by much more, and 13 of the 308 called bad were not.
+Every strategy-year now comes back to the wallet Freqtrade itself reports.
+
+What it still can't tell: a backtest fills orders at the candle's price; real orders in a fast fall can fill worse. The coins of the
+time are picked by one month's trading, so they lean towards what was in fashion.

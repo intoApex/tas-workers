@@ -1307,10 +1307,13 @@ def bar_words(market):
 # The long record (2026-12-29, engine audit). A public file has a date: the day its author last changed it. Every price after that
 # day is new to the author, so a test over those years is as honest as a forward test, and it is years long instead of weeks.
 # since/ in this repo runs it once per file: from that day (2022 at the earliest) to Nov 7, 2026, when the Lab's own records begin,
-# one calendar year at a time, same 20 coins, fees and rules, with another 0.2% taken off every round trip. On 333 bots, the 45 days
-# before Nov 7 said little about the 45 days after (rank correlation 0.26); the long record said a lot (0.78). It is best at the
-# losers: of 193 bots that lost more than half their money a year since they were published, 2% were up in the next 45 days. And the
-# "10 trades in 45 days" rule refused 48 of the 109 that are up over two years or more, because they simply trade less often. So:
+# one calendar year at a time, same 20 coins, fees and rules, with another 0.2% taken off every round trip. On 309 bots it ranked the
+# 45 days after Nov 7 a little better than the 45 days before did (rank correlation 0.85 against 0.79). Two numbers written here on
+# December 29 were wrong: 0.26 for the 45 days (losses measured against $1,000 instead of what each bot had left) and 0.77 for the
+# long record (a day's losses added up instead of compounded). The long record also has a verdict on bots that trade too rarely for
+# 45 days, and enough days to tell skill from luck. It is best at the losers: of 142 bots that lost more than half their money a year
+# over two years or more, 2% were up in the next 45 days. And the "10 trades in 45 days" rule turns away bots
+# that simply trade less often: of 108 that are up over two years or more, 83 made fewer than 10 trades in their first backtest. So:
 #   - a new bot that lost more than LONG_BAD a year over at least a year (two years if only settled candle by candle) does not start
 #     a forward record;
 #   - one that is up over two years or more, settled minute by minute and not caught reading future prices, starts one, however quiet
@@ -1319,9 +1322,12 @@ def bar_words(market):
 # October 10 and 11, 2025 are left out: in that crash some coins printed a fraction of their price for a minute, and dip buyers made
 # up to four times their money at prices nobody could count on. Minute by minute matters too: MultipleOTTStrategy made 254 times its
 # money candle by candle and lost all of it minute by minute, so a good verdict needs the minutes. The other way round, some bots
-# do better minute by minute, up to 2.6 times (ClucHAnix_hhll: $1,087 by candles, $2,303 by minutes), which is why LONG_BAD is as
-# low as half the money a year: 2.6 times what is left after two such years is still a loss.
-# The coins are today's 20, so the ones that died on the way are missing. That flatters every bot that buys dips.
+# do better minute by minute, up to 2.7 times (ActionZone: $583 by candles, $1,551 by minutes), which is why LONG_BAD is as low as
+# half the money a year: 2.7 times what is left after two such years is still a loss.
+# The Lab's coins are today's 20, so the ones that died on the way are missing, and that flatters every bot that buys dips. So every
+# file is also run on the 20 coins that were the most traded when each year began, LUNA and other dead ones included ("then" in the
+# file). Of the bots up on today's coins about half are still up there, and none beats luck any more. Starting a record costs little,
+# so today's coins are enough for that; the Proven stage (realism.stage) needs both.
 LONG_FILE = os.environ.get("LAB_LONG_RECORDS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "long-records.json"))
 LONG_BAD, LONG_BAD_DAYS, LONG_GOOD_DAYS, LONG_TRADES = -0.50, 365, 730, 50
 _LONG = {"at": None, "rows": {}}

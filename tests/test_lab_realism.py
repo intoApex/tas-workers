@@ -219,11 +219,14 @@ def at(days, trades, luck, long=None, dd=0.1):
     b = json.loads(json.dumps(base)); b["days_live"] = days; b["live"].update(trades=trades, max_drawdown_marked=dd); b["realism"]["luck"]["deflated_sharpe"] = luck
     if long: b["long_record"] = long
     return realism.stage(b, (1, 1))
-LG = {"verdict": "good", "trades": 616, "chance": 0.033}
+LG = {"verdict": "good", "trades": 616, "chance": 0.033, "then": {"result": 0.6, "minute_by_minute": True, "chance": 0.04}}
 check("90 days, the luck test and a good long record: proven", at(90, 120, 0.96, LG) == ("proven_paper", []), at(90, 120, 0.96, LG))
 check("a full year of forward record does without the long record", at(365, 300, 0.96)[0] == "proven_paper" and at(364, 300, 0.96)[0] == "candidate")
 check("the luck test can be passed on the long record, and its trades count", at(95, 36, 0.1, LG)[0] == "proven_paper", at(95, 36, 0.1, LG))
 check("not with a chance over 5%, nor with none worked out", at(95, 36, 0.1, dict(LG, chance=0.053))[0] == "candidate" and at(95, 36, 0.1, dict(LG, chance=None))[0] == "candidate")
+for why, then in {"down on the coins of the time": {"result": -0.1, "minute_by_minute": True, "chance": None}, "never run on them": None, "only candle by candle there": {"result": 0.6, "minute_by_minute": False, "chance": 0.04}}.items():
+    check("today's coins alone are not enough: " + why, at(95, 120, 0.96, dict(LG, then=then))[0] == "candidate")
+check("the chance has to hold on both coin lists", at(95, 36, 0.1, dict(LG, then=dict(LG["then"], chance=0.6)))[0] == "candidate" and at(95, 120, 0.96, dict(LG, then=dict(LG["then"], chance=0.6)))[0] == "proven_paper")
 check("not with a long record that isn't good", at(95, 120, 0.96, dict(LG, verdict=None))[0] == "candidate" and at(95, 36, 0.96, dict(LG, verdict="bad"))[0] == "candidate")
 check("a good long record never replaces the 90 days, the drop limit or a Candidate rule", at(60, 120, 0.96, LG)[0] == "candidate" and at(95, 120, 0.96, LG, dd=0.3)[0] == "candidate" and at(95, 29, 0.96, LG)[0] == "testing")
 
