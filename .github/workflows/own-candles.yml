@@ -1,0 +1,18 @@
+name: Pilot - public candles for research
+on:
+  push: {branches: [pilot/candles], paths: [own/candles.py]}
+permissions: {contents: write}
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: {fail-fast: false, matrix: {part: ["m5 5 0", "m5 5 1", "m5 5 2", "m5 5 3", "m5 5 4", "daily"]}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pandas numpy
+      - run: python3 own/candles.py ${{ matrix.part }}
+      - run: |
+          du -sh out; cd out && git init -q -b x && git add -A
+          git -c user.name=intoApex -c user.email=271964368+intoApex@users.noreply.github.com commit -qm "Public Binance candles"
+          n=$(echo "${{ matrix.part }}" | tr ' ' '-')
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" x:pilot/candles-$n
