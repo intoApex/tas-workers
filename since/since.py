@@ -116,7 +116,10 @@ def config(year):
 def run(bots, day, out, shard, shards, fine=False):
     sys.path.insert(0, "/app"); import lab
     work = [b for i, b in enumerate(b for b in bots if b["id"] in day) if i % shards == shard]
-    zips = {}; res = {}; t0 = time.time(); workers = 2 if fine else os.cpu_count() or 2
+    zips = {}; res = {}; t0 = time.time(); workers = 2  # four at once ran out of memory (2026-12-29)
+    os.makedirs("/freqtrade/user_data/backtest_results", exist_ok=True)
+    sh0 = lab.sh  # when memory runs out the system should stop the backtest, never this program with everybody's results
+    lab.sh = lambda cmd, *a, **k: sh0(["sh", "-c", 'echo 1000 > /proc/self/oom_score_adj; exec "$@"', "x"] + list(cmd), *a, **k)
     def source(b):
         k = (b["repo"], b["commit"])
         if k not in zips: zips[k] = zipfile.ZipFile(io.BytesIO(get(f"https://codeload.github.com/{b['repo']}/zip/{b['commit'] if b['commit'] != 'main' else 'refs/heads/main'}")))
@@ -149,15 +152,21 @@ def run(bots, day, out, shard, shards, fine=False):
         s = r.pop("_raw", None) or {}
         r["t"] = [[x["pair"].split("/")[0], x["open_timestamp"], x["close_timestamp"], round(x["profit_ratio"], 5), round(x["profit_abs"], 3)] for x in s.get("trades") or []]
         r["secs"] = round(time.time() - t); subprocess.run(["rm", "-rf", bd]); return j, r
-    print(len(work), "bots,", len(jobs), "years,", workers, "at once", flush=True); bad = 0
+    print(len(work), "bots,", len(jobs), "years,", workers, "at once", flush=True); bad = 0; slowest = 0; log = open(out + ".parts", "w")
     i = -1
     for year in sorted({j[1] for j in jobs}):  # one year at a time: each has its own 20 coins
         lab.CFG = config(year); part = [j for j in jobs if j[1] == year]; pool = cf.ThreadPoolExecutor(workers)
+        if time.time() - t0 > 5 * 3600: print("out of time before", year, flush=True); continue
         for (b, y, a, e), r in pool.map(one, part):
-            i += 1; res[b["id"]]["years"][y] = {"from": str(a), "to": str(e), **r}; bad += r.get("status") != "ok"
+            i += 1; log.write(json.dumps([b["id"], y, {"from": str(a), "to": str(e), **r}]) + "\n"); log.flush(); slowest = max(slowest, r["secs"]); bad += r.get("status") != "ok"; r = None
             if i % 20 == 0: print(f"{i + 1} of {len(jobs)}, {bad} did not run, {time.time() - t0:.0f} s", flush=True)
-    with gzip.open(out, "wt") as f: json.dump(res, f)
-    print("done:", len(jobs), "years,", bad, "did not run,", f"{time.time() - t0:.0f} s;", "slowest", max([r["secs"] for x in res.values() for r in x.get("years", {}).values()] or [0]), "s")
+    log.close()
+    with gzip.open(out, "wt") as f:  # one line for what each file is, then one line a year
+        f.write(json.dumps(res) + "\n")
+        with open(out + ".parts") as g:
+            for line in g: f.write(line)
+    os.remove(out + ".parts")
+    print("done:", len(jobs), "years,", bad, "did not run,", f"{time.time() - t0:.0f} s; slowest {slowest} s")
 
 
 if __name__ == "__main__":
