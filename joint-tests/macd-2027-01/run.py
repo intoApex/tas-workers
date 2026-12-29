@@ -74,7 +74,8 @@ def trade(rows, start, end, money=MONEY):
     for i in range(1, len(rows)):
         t, price, _, real = rows[i]
         if t > end: break
-        if sig[i - 1]: want = sig[i - 1]                        # a cross on the candle that has just closed: act at this open
+        if sig[i - 1]: want = sig[i - 1]                        # a cross on the candle that has just closed: act at this open.
+                                                                # It replaces an order still waiting for a real candle
         if t < start:
             want = 0                                            # nothing is bought or carried over from before the start
             continue
@@ -95,7 +96,7 @@ def trade(rows, start, end, money=MONEY):
 
 def hold(rows, start, end, money=MONEY):
     """The same money put into the coin at the start's open price and valued like an open trade."""
-    inside = [r for r in rows if start <= r[0]]
+    inside = [r for r in rows if start <= r[0] and r[3]]        # like any order, it waits for a real candle
     if not inside: return money
     mark = next((r[1] for r in rows if r[0] == end), rows[-1][2])
     return money / (inside[0][1] * (1 + FEE)) * mark * (1 - FEE)
@@ -105,14 +106,17 @@ def test(start=START, end=END, warmup=WARMUP, get=candles, now=None):
     s, e, w = ms(start), ms(end), ms(warmup)
     now = int(time.time() * 1000) if now is None else now
     last = min(e, now // HOUR * HOUR - HOUR) if now < e + HOUR else e   # closed candles only; at the end, the candle that opens then
-    out, trades = {}, []
+    out, trades, missing_end = {}, [], []
     for c in COINS:
         rows = fill_gaps(get(c, w, last), w)
         tr, value, done = trade(rows, s, e)
         trades += [{"coin": c, **x} for x in tr]
+        if not done: missing_end.append(c)
         out[c] = {"usd": value, "holding_usd": hold(rows, s, e), "trades": len(tr), "missing_hours": sum(not r[3] for r in rows)}
     total = lambda k: sum(x[k] for x in out.values())
-    return {"start": start, "end": end, "finished": done, "money": MONEY * len(COINS), "usd": total("usd"), "holding_usd": total("holding_usd"), "trades": total("trades"), "coins": out}, trades
+    # Over, but a coin has no candle that opens at the end: that coin is valued at its last real close and the result says so.
+    incomplete = missing_end if now >= e + HOUR else []
+    return {"start": start, "end": end, "finished": not missing_end, "incomplete": incomplete, "money": MONEY * len(COINS), "usd": total("usd"), "holding_usd": total("holding_usd"), "trades": total("trades"), "coins": out}, trades
 
 
 def main():
@@ -121,7 +125,8 @@ def main():
     a = p.parse_args()
     if time.time() * 1000 < ms(a.start) + 2 * HOUR: sys.exit(f"The test starts on {a.start}, 00:00 UTC.")
     r, trades = test(a.start, a.end, a.warmup)
-    print(f"{'finished' if r['finished'] else 'running'}: ${r['money']:,.0f} became ${r['usd']:,.2f} in {r['trades']} trades; holding the five coins: ${r['holding_usd']:,.2f}")
+    state = "finished" if r["finished"] else "INCOMPLETE, no last candle for " + ", ".join(r["incomplete"]) if r["incomplete"] else "running"
+    print(f"{state}: ${r['money']:,.0f} became ${r['usd']:,.2f} in {r['trades']} trades; holding the five coins: ${r['holding_usd']:,.2f}")
     for c, x in r["coins"].items(): print(f"  {c:5}${x['usd']:8.2f}  {x['trades']:3} trades  holding ${x['holding_usd']:.2f}  missing hours {x['missing_hours']}")
     if a.out:
         os.makedirs(a.out, exist_ok=True)
