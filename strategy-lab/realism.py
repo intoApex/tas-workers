@@ -765,8 +765,10 @@ PROVEN_DAYS, PROVEN_TRADES, PROVEN_TRADES_DAILY, PROVEN_DD, LUCK_BAR = 90, 100, 
 # What a long record can stand in for (2026-12-29). Proven asked for "a positive result in its author's own setup", a second run that
 # was never built, so nothing could reach it; and 90 days are too short to pass the luck adjustment among hundreds of tries. The
 # years since the author last changed the file (long-records.json) are the better second test: new prices, two years at least.
-#   - instead of the author's setup: a good long record, or a full year of forward record;
-#   - the luck test can be passed on the long record: a chance of at most LONG_CHANCE that the best of all of them looks this good;
+#   - instead of the author's setup: a good long record, or a full year of forward record. Good here means up on today's coins and on
+#     the 20 that were the most traded when each year began, dead ones included ("then" in the record);
+#   - the luck test can be passed on the long record: a chance of at most LONG_CHANCE, on both coin lists, that the best of all of
+#     them looks this good;
 #   - the trades of a good long record count towards the 100.
 # 90 forward days, a rising and a falling month, the worst drop and every Candidate rule stay as they are.
 PROVEN_YEAR, LONG_CHANCE = 365, 0.05
@@ -800,15 +802,16 @@ def stage(r, phases=None):
     if days < PROVEN_DAYS: p_need.append(f"{PROVEN_DAYS} days of forward record ({days} so far)")
     rising, falling = phases or (0, 0)
     if not (rising and falling): p_need.append("a record that spans at least one rising and one falling month")
-    lr = r.get("long_record") or {}; long_good = lr.get("verdict") == "good"
+    lr = r.get("long_record") or {}; then = lr.get("then") or {}
+    long_good = lr.get("verdict") == "good" and bool(then.get("minute_by_minute")) and (then.get("result") or 0) > 0
     want = PROVEN_TRADES_DAILY if daily else PROVEN_TRADES
     if trades + (int(lr.get("trades") or 0) if long_good else 0) < want: p_need.append(f"{want} trades ({trades} so far)")
     dd = lv.get("max_drawdown_marked") if lv.get("max_drawdown_marked") is not None else lv.get("max_drawdown")
     if dd is None or dd >= PROVEN_DD: p_need.append("a worst drop under 25%")
     lucky = (real.get("luck") or {}).get("deflated_sharpe") is None or real["luck"]["deflated_sharpe"] < LUCK_BAR
-    if lucky and not (long_good and lr.get("chance") is not None and lr["chance"] <= LONG_CHANCE):
+    if lucky and not (long_good and None not in (lr.get("chance"), then.get("chance")) and max(lr["chance"], then["chance"]) <= LONG_CHANCE):
         p_need.append("to pass the luck test (a deflated Sharpe ratio of 95% or more, or at most a 5% chance in its long record)")
-    if not long_good and days < PROVEN_YEAR: p_need.append("two or more years up since its author last changed the file, or a full year of forward record")
+    if not long_good and days < PROVEN_YEAR: p_need.append("two or more years up since its author last changed the file, on today's coins and on the ones that were big at the time, or a full year of forward record")
     if p_need: return "candidate", p_need
     return "proven_paper", []
 
