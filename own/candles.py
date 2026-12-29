@@ -35,6 +35,14 @@ if what == "m5":
         got = [table(r, [0, 1, 2, 3, 4, 7]) for r in pool.map(lambda m: get(f"{V}data/spot/monthly/klines/{c}USDT/5m/{c}USDT-5m-{m}.zip"), mos) if r]
         if not got: print("nothing for", c); continue
         t = np.concatenate([g[0] for g in got]); x = np.concatenate([g[1] for g in got]); o = np.argsort(t); np.savez_compressed(f"out/m5/{c}.npz", t=(t[o] // 60000).astype("int32"), x=x[o]); print(c, len(t), flush=True)
+elif what == "perp":  # the futures' own daily candles, every USDT perpetual, delisted ones too
+    def one(p):
+        s = p.rstrip("/").split("/")[-1]; keys = [k for k in ls(p + "1d/", "") if re.search(r"-(202\d-\d\d)\.zip$", k)]
+        return s, [table(r, [0, 1, 2, 3, 4, 7]) for r in (get(V + k) for k in keys) if r]
+    ps = [p for p in ls("data/futures/um/monthly/klines/") if p.rstrip("/").endswith("USDT") and p.isascii()]; print(len(ps), "perpetuals", flush=True); res = {}
+    for s, got in pool.map(one, ps):
+        if got: t = np.concatenate([g[0] for g in got]); x = np.concatenate([g[1] for g in got]); o = np.argsort(t); res[s + "_t"] = t[o]; res[s + "_x"] = x[o]
+    np.savez_compressed("out/perp.npz", **res); print(len(res) // 2, "saved", flush=True)
 else:
     def one(p, kind):
         s = p.rstrip("/").split("/")[-1]; keys = [k for k in ls(p + ("1d/" if kind == "d1" else ""), "") if re.search(r"-(202\d-\d\d)\.zip$", k)]
