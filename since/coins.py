@@ -10,7 +10,7 @@ while True:
     x = get(B + (f"&marker={marker}" if marker else "")).decode(); p = re.findall(r"<Prefix>data/spot/monthly/klines/([^/<]+)/</Prefix>", x); syms += p
     if "<IsTruncated>true" not in x: break
     marker = re.search(r"<NextMarker>([^<]+)", x).group(1)
-usdt = sorted({s[:-4] for s in syms if s.endswith("USDT")}); print(len(syms), "pairs,", len(usdt), "against USDT")
+usdt = sorted({s[:-4] for s in syms if s.endswith("USDT") and s.isascii()}); print(len(syms), "pairs,", len(usdt), "against USDT")
 lev = {b for b in usdt if re.search(r"(UP|DOWN|BULL|BEAR)$", b) and re.sub(r"(UP|DOWN|BULL|BEAR)$", "", b) in set(usdt) | {""}} - {"JUP", "SYRUP"}
 def dec(j):
     c, y = j; raw = get(f"https://data.binance.vision/data/spot/monthly/klines/{c}USDT/1d/{c}USDT-1d-{y}-12.zip")
