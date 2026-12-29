@@ -1307,8 +1307,10 @@ def bar_words(market):
 # The long record (2026-12-29, engine audit). A public file has a date: the day its author last changed it. Every price after that
 # day is new to the author, so a test over those years is as honest as a forward test, and it is years long instead of weeks.
 # since/ in this repo runs it once per file: from that day (2022 at the earliest) to Nov 7, 2026, when the Lab's own records begin,
-# one calendar year at a time, same 20 coins, fees and rules, with another 0.2% taken off every round trip. On 333 bots, the 45 days
-# before Nov 7 said little about the 45 days after (rank correlation 0.26); the long record said a lot (0.78). It is best at the
+# one calendar year at a time, same 20 coins, fees and rules, with another 0.2% taken off every round trip. On 309 bots, the 45 days
+# before Nov 7 and the long record ranked the 45 days after about equally well (rank correlation 0.79 and 0.77). The 0.26 first
+# written here for the 45 days was a mistake: it measured losses against $1,000 instead of what each bot had left. What the long
+# record adds is a verdict on bots that trade too rarely for 45 days, and enough days to tell skill from luck. It is best at the
 # losers: of 193 bots that lost more than half their money a year since they were published, 2% were up in the next 45 days. And the
 # "10 trades in 45 days" rule refused 48 of the 109 that are up over two years or more, because they simply trade less often. So:
 #   - a new bot that lost more than LONG_BAD a year over at least a year (two years if only settled candle by candle) does not start
