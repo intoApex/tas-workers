@@ -1,0 +1,15 @@
+name: Pilot - the biggest coins at each year's start
+on:
+  push: {branches: [pilot/since-coins], paths: [since/coins.py]}
+permissions: {contents: write}
+jobs:
+  coins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 since/coins.py
+      - run: |
+          mkdir r && mv coins.json r/ && cd r && git init -q -b x && git add -A
+          git -c user.name=intoApex -c user.email=271964368+intoApex@users.noreply.github.com commit -qm "The most traded coins each December"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" x:pilot/since-coins-list
