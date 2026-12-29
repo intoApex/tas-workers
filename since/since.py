@@ -16,7 +16,7 @@ BY_YEAR = {int(y): c for y, c in json.load(open(os.path.join(os.path.dirname(os.
 COINS = sorted(set().union(*map(set, BY_YEAR.values())))
 # LUNAUSDT is two coins: the one that died in May 2022 and the new one listed under the same name on May 31. Without this cut
 # a trade left open in the dead coin would "recover" from $0.00005 to $9.
-CUT = {"LUNA": ("2022-05-13", "2023-01-01")}
+CUT = {"LUNA": ("2022-05-13", "2023-02-01")}  # past the year's end: a run reads its first candle of the next year too
 LAST = "2026-11"; END = dt.date(2026, 11, 7); FIRST = dt.date(2022, 1, 1)   # the Lab's own records start on November 7
 UA = {"User-Agent": "TradingAgentStack-strategy-lab/1.0 (+https://tradingagentstack.com/about/)"}
 
@@ -122,6 +122,13 @@ def run(bots, day, out, shard, shards, fine=False):
         if k not in zips: zips[k] = zipfile.ZipFile(io.BytesIO(get(f"https://codeload.github.com/{b['repo']}/zip/{b['commit'] if b['commit'] != 'main' else 'refs/heads/main'}")))
         z = zips[k]; raw = z.read(z.namelist()[0].split("/")[0] + "/" + b["path"])
         return raw if b["sha256"] in (None, hashlib.sha256(raw).hexdigest()) else None
+    import pandas as pd
+    for c, (x, z) in CUT.items():
+        d = "/freqtrade/user_data/data/binance"
+        for n in [n for n in os.listdir(d) if n.startswith(c + "_USDT-")]:
+            f = pd.read_feather(f"{d}/{n}"); g = f[(f["date"] < x) | (f["date"] >= z)].reset_index(drop=True)
+            if len(g) < len(f): g.to_feather(f"{d}/{n}", compression="lz4")
+            print(n, len(f), "->", len(g), "last before the cut", g[g["date"] < x]["date"].max(), flush=True)
     jobs = []
     for b in work:
         try: raw = source(b)
