@@ -1,1 +1,1 @@
-{"shards": 20, "bots": 143, "try": 1, "pass": "the rest that could be up, minute by minute"}
+{"shards": 10, "list": "bots-past.json", "fine": false, "to": "pilot/past-lab", "try": 1}
