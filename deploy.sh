@@ -101,6 +101,11 @@ if [ "$(date -u +%H%M)" -ge 0200 ] && { [ "$(cat "$DATA/.funding.day" 2>/dev/nul
   timeout 1800 python3 funding/carry.py >"$DATA/funding.log" 2>&1; echo "$day" > "$DATA/.funding.day"
 fi
 
+# Every Binance USDT perpetual, one file a day (2026-12-30): its candle, the spot candle and the funding paid, in $PUBLIC/market/days/,
+# written once after the day has ended. It stops at once when nothing is missing and works for at most four minutes a start, so
+# the first run, which reads back to June 2026, takes several of these ten-minute rounds. Binance's futures API refuses US servers.
+if [ "$(date -u +%H%M)" -ge 0010 ]; then timeout 400 python3 market/futures_daily.py >>"$DATA/market.log" 2>&1; tail -c 200000 "$DATA/market.log" > "$DATA/market.log.new" && mv "$DATA/market.log.new" "$DATA/market.log"; fi
+
 # Start the site's "Data tracks" workflow as soon as the day's lab results are in (2026-11-23). GitHub starts its 01:17 UTC
 # schedule six to seven hours late, so the leverage board reached the site five hours after it finished.
 # Once per leverage-board run, when it is from today and the spot lab has finished too (or it's past 07:00 UTC). Runs on the
