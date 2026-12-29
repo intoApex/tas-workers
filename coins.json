@@ -1,0 +1,1146 @@
+{
+ "left_out": [
+  "1INCHDOWN",
+  "1INCHUP",
+  "AAVEDOWN",
+  "AAVEUP",
+  "ADADOWN",
+  "ADAUP",
+  "AEUR",
+  "AUD",
+  "BCHDOWN",
+  "BCHUP",
+  "BEAR",
+  "BETH",
+  "BFUSD",
+  "BKRW",
+  "BNBBEAR",
+  "BNBBULL",
+  "BNBDOWN",
+  "BNBUP",
+  "BNSOL",
+  "BTCDOWN",
+  "BTCUP",
+  "BULL",
+  "BUSD",
+  "DAI",
+  "DOTDOWN",
+  "DOTUP",
+  "EOSBEAR",
+  "EOSBULL",
+  "EOSDOWN",
+  "EOSUP",
+  "ETHBEAR",
+  "ETHBULL",
+  "ETHDOWN",
+  "ETHUP",
+  "EUR",
+  "EURI",
+  "FDUSD",
+  "FILDOWN",
+  "FILUP",
+  "GBP",
+  "LINKDOWN",
+  "LINKUP",
+  "LTCDOWN",
+  "LTCUP",
+  "PAX",
+  "PAXG",
+  "RLUSD",
+  "SUSD",
+  "SUSHIDOWN",
+  "SUSHIUP",
+  "SXPDOWN",
+  "SXPUP",
+  "TRXDOWN",
+  "TRXUP",
+  "TUSD",
+  "U",
+  "UNIDOWN",
+  "UNIUP",
+  "USD1",
+  "USDC",
+  "USDE",
+  "USDP",
+  "USDS",
+  "USDSB",
+  "UST",
+  "USTC",
+  "WBETH",
+  "WBTC",
+  "XAUT",
+  "XLMDOWN",
+  "XLMUP",
+  "XRPBEAR",
+  "XRPBULL",
+  "XRPDOWN",
+  "XRPUP",
+  "XTZDOWN",
+  "XTZUP",
+  "XUSD",
+  "YFIDOWN",
+  "YFIUP"
+ ],
+ "years": {
+  "2022": [
+   {
+    "coin": "BTC",
+    "volume_m": 60934,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ETH",
+    "volume_m": 52641,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BNB",
+    "volume_m": 16780,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LUNA",
+    "volume_m": 16397,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "MATIC",
+    "volume_m": 15192,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "SAND",
+    "volume_m": 12492,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SHIB",
+    "volume_m": 12430,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SOL",
+    "volume_m": 11355,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "GALA",
+    "volume_m": 10605,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AVAX",
+    "volume_m": 10065,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "XRP",
+    "volume_m": 10044,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOT",
+    "volume_m": 8795,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ADA",
+    "volume_m": 8283,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOGE",
+    "volume_m": 7159,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "MANA",
+    "volume_m": 7130,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FTM",
+    "volume_m": 5704,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "NEAR",
+    "volume_m": 5406,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "TRX",
+    "volume_m": 5301,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FIL",
+    "volume_m": 5148,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "GXS",
+    "volume_m": 4659,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "LINK",
+    "volume_m": 4207,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "MBOX",
+    "volume_m": 3280,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "LTC",
+    "volume_m": 3255,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ATOM",
+    "volume_m": 3071,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "CRV",
+    "volume_m": 2986,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "CTXC",
+    "volume_m": 2958,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "EGLD",
+    "volume_m": 2779,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "EOS",
+    "volume_m": 2660,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "SUSHI",
+    "volume_m": 2577,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ALICE",
+    "volume_m": 2413,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AXS",
+    "volume_m": 2356,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BTT",
+    "volume_m": 2349,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "ICP",
+    "volume_m": 2267,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "VOXEL",
+    "volume_m": 2226,
+    "days": 18,
+    "status": "BREAK"
+   },
+   {
+    "coin": "LRC",
+    "volume_m": 2225,
+    "days": 31,
+    "status": "BREAK"
+   }
+  ],
+  "2023": [
+   {
+    "coin": "BTC",
+    "volume_m": 98636,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ETH",
+    "volume_m": 13010,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOGE",
+    "volume_m": 3202,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "XRP",
+    "volume_m": 2927,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BNB",
+    "volume_m": 2904,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LTC",
+    "volume_m": 1579,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "MATIC",
+    "volume_m": 1390,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "SOL",
+    "volume_m": 1203,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "HOOK",
+    "volume_m": 1159,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "LINK",
+    "volume_m": 743,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ADA",
+    "volume_m": 703,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "TWT",
+    "volume_m": 650,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SHIB",
+    "volume_m": 643,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "APE",
+    "volume_m": 617,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "TRX",
+    "volume_m": 590,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "MASK",
+    "volume_m": 588,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "CHZ",
+    "volume_m": 586,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOT",
+    "volume_m": 544,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FTM",
+    "volume_m": 541,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "APT",
+    "volume_m": 540,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FIL",
+    "volume_m": 528,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "OP",
+    "volume_m": 477,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LUNC",
+    "volume_m": 455,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ATOM",
+    "volume_m": 450,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AXS",
+    "volume_m": 447,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AVAX",
+    "volume_m": 407,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SAND",
+    "volume_m": 391,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "NEAR",
+    "volume_m": 386,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "YFII",
+    "volume_m": 361,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "DYDX",
+    "volume_m": 355,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LEVER",
+    "volume_m": 340,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "XMR",
+    "volume_m": 318,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "ETC",
+    "volume_m": 294,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "WAVES",
+    "volume_m": 280,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "GALA",
+    "volume_m": 272,
+    "days": 31,
+    "status": "TRADING"
+   }
+  ],
+  "2024": [
+   {
+    "coin": "BTC",
+    "volume_m": 50670,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ETH",
+    "volume_m": 26814,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SOL",
+    "volume_m": 21861,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ORDI",
+    "volume_m": 9323,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BNB",
+    "volume_m": 8357,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AVAX",
+    "volume_m": 7656,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "XRP",
+    "volume_m": 6819,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOGE",
+    "volume_m": 4569,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "1000SATS",
+    "volume_m": 4538,
+    "days": 20,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ADA",
+    "volume_m": 4229,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "OP",
+    "volume_m": 4116,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "MATIC",
+    "volume_m": 3926,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "ARB",
+    "volume_m": 3795,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "JTO",
+    "volume_m": 3738,
+    "days": 25,
+    "status": "TRADING"
+   },
+   {
+    "coin": "TIA",
+    "volume_m": 3592,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LINK",
+    "volume_m": 3291,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LUNC",
+    "volume_m": 3133,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "INJ",
+    "volume_m": 3024,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "NEAR",
+    "volume_m": 2895,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SEI",
+    "volume_m": 2747,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "RUNE",
+    "volume_m": 2562,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOT",
+    "volume_m": 2559,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BAKE",
+    "volume_m": 2470,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "MEME",
+    "volume_m": 2434,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BONK",
+    "volume_m": 2327,
+    "days": 17,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ICP",
+    "volume_m": 2214,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FIL",
+    "volume_m": 2106,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SHIB",
+    "volume_m": 2041,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "TRB",
+    "volume_m": 1997,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "WLD",
+    "volume_m": 1960,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FTT",
+    "volume_m": 1910,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ACE",
+    "volume_m": 1849,
+    "days": 14,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DYDX",
+    "volume_m": 1673,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ATOM",
+    "volume_m": 1668,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "MOVR",
+    "volume_m": 1591,
+    "days": 31,
+    "status": "BREAK"
+   }
+  ],
+  "2025": [
+   {
+    "coin": "BTC",
+    "volume_m": 100510,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ETH",
+    "volume_m": 61340,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "XRP",
+    "volume_m": 49966,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOGE",
+    "volume_m": 34279,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SOL",
+    "volume_m": 27550,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "PEPE",
+    "volume_m": 20462,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BNB",
+    "volume_m": 13583,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SUI",
+    "volume_m": 11642,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "TRX",
+    "volume_m": 11238,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ADA",
+    "volume_m": 10168,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "HBAR",
+    "volume_m": 9786,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LINK",
+    "volume_m": 8034,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SHIB",
+    "volume_m": 7253,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "PNUT",
+    "volume_m": 6671,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "USUAL",
+    "volume_m": 6436,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AVAX",
+    "volume_m": 5610,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ENA",
+    "volume_m": 5273,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "WLD",
+    "volume_m": 5008,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "NEIRO",
+    "volume_m": 5005,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LTC",
+    "volume_m": 4913,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "WIF",
+    "volume_m": 4786,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "XLM",
+    "volume_m": 4749,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "MOVE",
+    "volume_m": 4475,
+    "days": 23,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AAVE",
+    "volume_m": 4298,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "CRV",
+    "volume_m": 4077,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOT",
+    "volume_m": 4068,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FTM",
+    "volume_m": 4012,
+    "days": 31,
+    "status": "BREAK"
+   },
+   {
+    "coin": "UNI",
+    "volume_m": 3876,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "NEAR",
+    "volume_m": 3348,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FLOKI",
+    "volume_m": 3332,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ARB",
+    "volume_m": 3309,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ACT",
+    "volume_m": 3292,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "1MBABYDOGE",
+    "volume_m": 3271,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SAND",
+    "volume_m": 3206,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BONK",
+    "volume_m": 3128,
+    "days": 31,
+    "status": "TRADING"
+   }
+  ],
+  "2026": [
+   {
+    "coin": "BTC",
+    "volume_m": 43794,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ETH",
+    "volume_m": 35885,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SOL",
+    "volume_m": 12550,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ZEC",
+    "volume_m": 6731,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "XRP",
+    "volume_m": 5256,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BNB",
+    "volume_m": 5179,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOGE",
+    "volume_m": 2614,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "SUI",
+    "volume_m": 2026,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ASTER",
+    "volume_m": 1761,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "TRX",
+    "volume_m": 1693,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ADA",
+    "volume_m": 1488,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AT",
+    "volume_m": 1274,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LINK",
+    "volume_m": 1185,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AVAX",
+    "volume_m": 1109,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "BCH",
+    "volume_m": 1076,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "PEPE",
+    "volume_m": 1015,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LUNC",
+    "volume_m": 926,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "UNI",
+    "volume_m": 925,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ENA",
+    "volume_m": 903,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LUNA",
+    "volume_m": 825,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "LTC",
+    "volume_m": 819,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "XPL",
+    "volume_m": 727,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "NEAR",
+    "volume_m": 712,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "GIGGLE",
+    "volume_m": 708,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "TAO",
+    "volume_m": 706,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "AAVE",
+    "volume_m": 602,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "PENGU",
+    "volume_m": 541,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "PUMP",
+    "volume_m": 524,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "HBAR",
+    "volume_m": 472,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "WIF",
+    "volume_m": 452,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DOT",
+    "volume_m": 423,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "WLD",
+    "volume_m": 411,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "FIL",
+    "volume_m": 402,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "DASH",
+    "volume_m": 401,
+    "days": 31,
+    "status": "TRADING"
+   },
+   {
+    "coin": "ICP",
+    "volume_m": 391,
+    "days": 31,
+    "status": "TRADING"
+   }
+  ]
+ }
+}
