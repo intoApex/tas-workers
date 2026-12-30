@@ -210,7 +210,7 @@ def start_queued(reg, today):
     for name, item in q.items():
         ps = item.get("pretest") or {}
         if not ps or any(c not in ps for c in item.get("classes") or []) or not all(pretest_fresh(p, today) for p in ps.values()): continue
-        good = [start_rank(p["bt"], long_of(reg, c, name)) for c, p in ps.items() if p["bt"].get("status") == "ok" and not park_new(p["bt"], today, long_of(reg, c, name))]
+        good = [start_rank(p["bt"], long_of(reg, c, name)) for c, p in ps.items() if p["bt"].get("status") == "ok" and not park_new(p["bt"], today, long_of(reg, c, name), past_lost(reg, c, name))]
         ready[name] = (len(good), max(good) if good else None)
     n = started = parked = 0; room = starts_allowed()
     for name in sorted((k for k in ready if ready[k][0]), key=lambda k: (tuple(-x for x in ready[k][1]), k)):
@@ -893,7 +893,7 @@ def gate_public(reg):
             p = (item.get("pretest") or {}).get(c); bt = (p or {}).get("bt") or {}
             rows.append({"strategy": c, "source": item.get("label"), "queued": item.get("queued"),
                          **({"tested_on": p["on"], "backtest": bt.get("profit_total"), "trades": bt.get("trades"),
-                             "next": "parked" if park_new(bt, today, long_of(reg, c, name)) else "starts a record"} if p else {})})
+                             "next": "parked" if park_new(bt, today, long_of(reg, c, name), past_lost(reg, c, name)) else "starts a record"} if p else {})})
     save_json(os.path.join(PUB, "queue.json"), {
         "at": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z", "board": BOARD,
         "about": "Community strategies waiting for the Lab. Each gets a 45-day backtest between the daily runs; the ones past the gate start a forward record, best first.",
@@ -960,7 +960,7 @@ def gate_round(deadline):
             if not item["classes"]: drop_queued(reg, f, "; ".join(sorted(set(item["out"].values()))))
             log("gate: not admitted", n, why[:200]); continue
         item.setdefault("pretest", {})[n] = p; item.get("tries", {}).pop(n, None)
-        pk = park_new(p["bt"], today, long_of(reg, n, f)); day["parked" if pk else "past_the_gate"] += first
+        pk = park_new(p["bt"], today, long_of(reg, n, f), past_lost(reg, n, f)); day["parked" if pk else "past_the_gate"] += first
         log("gate:", n, "parked" if pk else "past the gate", bt.get("profit_total"), bt.get("trades"), "trades")
     for k in sorted(reg["gate_days"])[:-60]: reg["gate_days"].pop(k)
     save_json(REG, reg); gate_public(reg)
@@ -1358,25 +1358,38 @@ def bar_words(market):
 # so today's coins are enough for that; the Proven stage (realism.stage) needs both.
 LONG_FILE = os.environ.get("LAB_LONG_RECORDS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "long-records.json"))
 LONG_BAD, LONG_BAD_DAYS, LONG_GOOD_DAYS, LONG_TRADES = -0.50, 365, 730, 50
-_LONG = {"at": None, "rows": {}}
+_LONG = {"at": None, "rows": {}, "past": {}}
+# Half of the Lab's public files are too young for a record of their own: their author changed them this year (2026-12-30). They were
+# run from 2022 to November 7, 2026 all the same. The author could see those prices, so being up proves nothing and changes nothing.
+# But of 444 files that ran on both coin lists, 300 lost over 15% on both, most of them nearly everything: a file that fails even on the
+# years its author could look at has no reason to start. "past" in long-records.json; never published, never a point in its favour.
 
 def long_records():
     """{"<SHA-256 of the author's file>:<the author's class name>": its long record}, read again when the file changes."""
     try:
         at = os.path.getmtime(LONG_FILE)
-        if at != _LONG["at"]: _LONG.update(rows=json.load(open(LONG_FILE)).get("records") or {}, at=at)
-    except Exception: _LONG.update(at=None, rows={})
+        if at != _LONG["at"]: j = json.load(open(LONG_FILE)); _LONG.update(rows=j.get("records") or {}, past=j.get("past") or {}, at=at)
+    except Exception: _LONG.update(at=None, rows={}, past={})
     return _LONG["rows"]
 
-def long_of(reg, n, queued=None):
-    """The long record of this strategy, found by the very file the Lab holds (or its author's, if we renamed it), or None."""
-    if not long_records(): return None
+def file_of(reg, n, queued=None):
+    """The key of the very file the Lab holds for this strategy (or of its author's, if we renamed it), or None."""
     was = (reg.get("renamed") or {}).get(n) or {}
     sha = was.get("sha256") or (reg.get("sha256") or {}).get((reg.get("strategies", {}).get(n) or {}).get("file") or "")
     if not sha and queued:
         try: sha = sha256(os.path.join(UD, "queue", queued))
         except OSError: sha = None
-    return long_records().get(f"{sha}:{was.get('class') or n}") if sha else None
+    return f"{sha}:{was.get('class') or n}" if sha else None
+
+def long_of(reg, n, queued=None):
+    """The long record of this strategy, or None."""
+    return (long_records().get(file_of(reg, n, queued)) if long_records() else None)
+
+def past_lost(reg, n, queued=None):
+    """What a file without a long record made over the years its author could see, if it lost on both coin lists; None otherwise."""
+    p = _LONG["past"].get(file_of(reg, n, queued)) if long_records() or _LONG["past"] else None
+    if not p or int(p["days"]) < LONG_ENTRY_DAYS or int(p["trades"]) < LONG_ENTRY_TRADES or max(float(p["result"]), float(p["then"])) > LONG_NEAR: return None
+    return p
 
 def long_yearly(r):
     """What the long record comes to per year."""
@@ -1411,8 +1424,8 @@ def start_rank(bt, long):
     if long_verdict(long) == "good": return (2, st, pt)
     return (1, st, pt) if long_entry(long) else (0, 0.0, pt)
 
-def park_new(bt, today, long=None):
-    """A new bot whose years say no, or, without a long record, whose 45-day backtest is at or below the bar or has too few or too
+def park_new(bt, today, long=None, past=None):
+    """A new bot whose years say no (past: those of past_lost(), for a file too young for a record), or, without a long record, whose 45-day backtest is at or below the bar or has too few or too
     many trades: parked before its forward record starts. None otherwise."""
     pt = bt.get("profit_total")
     if bt.get("status") != "ok" or pt is None: return None
@@ -1427,6 +1440,11 @@ def park_new(bt, today, long=None):
     if v == "bad":
         return {"on": str(today), "kind": "backtest", "long": True, "backtest": round(float(pt), 4),
                 "why": f"it turned $1,000 into ${max(1 + float(long['result']), 0) * 1000:,.0f} from {dt.date.fromisoformat(long['since']):%B %-d, %Y}, just after its author last changed it, to November 7, 2026",
+                "retest_on": str(today + dt.timedelta(days=365))}
+    if past:
+        return {"on": str(today), "kind": "backtest", "long": True, "past": True, "backtest": round(float(pt), 4),
+                "why": f"even over the years its author could look at, 2022 to November 2026, it turned $1,000 into ${max(1 + float(past['result']), 0) * 1000:,.0f} on today's coins "
+                       f"and into ${max(1 + float(past['then']), 0) * 1000:,.0f} on the coins that were big at the time",
                 "retest_on": str(today + dt.timedelta(days=365))}
     if float(pt) > park_bar(bt.get("market_change")):
         why, busy = too_quiet(bt), too_busy(bt)
@@ -1469,7 +1487,7 @@ def bar_moved(reg, prev, today):
         if dt.date.fromisoformat(pk["retest_on"]) <= today + dt.timedelta(days=1): continue
         bt = p.get("backtest") or {}; up = bool(long_entry(lr)) or long_verdict(lr) == "good"
         if pk.get("long") and not up: continue
-        if up or (bt.get("status") == "ok" and bt.get("profit_total") is not None and park_new(bt, today, lr) is None):
+        if up or (bt.get("status") == "ok" and bt.get("profit_total") is not None and park_new(bt, today, lr, past_lost(reg, n)) is None):
             gap = float(bt.get("market_change") or 0) - float(bt.get("profit_total") or 0)
             near.append((tuple(-x for x in start_rank(bt, lr)[:2]), gap, n))
     for n in resumed:
@@ -2405,7 +2423,7 @@ def run_once():
             if bt.get("status") == "ok": meta["labelled_on"] = str(today); bt.setdefault("as_of", str(today))
             asks = bt.pop("asks_for", None)
             pt = bt.get("profit_total")
-            if bt.get("status") == "ok" and pt is not None and park_new(bt, today, long_of(reg, n)) is None:  # above the bar: a new forward record from today
+            if bt.get("status") == "ok" and pt is not None and park_new(bt, today, long_of(reg, n), past_lost(reg, n)) is None:  # above the bar: a new forward record from today
                 if pk.get("kind") == "record" and p.get("live"):
                     lv = p["live"]
                     meta.setdefault("earlier_records", []).append({"from": meta["added"], "to": pk["on"], "profit_total": lv.get("profit_total"),
@@ -2499,7 +2517,7 @@ def run_once():
             r["status"] = bt.get("status")
             # a bot not yet started (its first day or two, never had a record); a running bot that missed a day is not "new"
             if days <= 1 and not pr.get("live") and not meta.get("unparked") and not park_exempt(meta, n):  # the gate (2026-12-21)
-                pk = park_new(bt, today, long_of(reg, n))
+                pk = park_new(bt, today, long_of(reg, n), past_lost(reg, n))
                 if pk:
                     meta["parked"] = r["parked"] = pk
                     r["days_live"] = 0; r["seconds"] = round(time.time() - t1)
