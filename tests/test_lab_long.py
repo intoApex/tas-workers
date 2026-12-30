@@ -61,6 +61,17 @@ with tempfile.TemporaryDirectory() as t:
     b2 = lambda n: {"backtest": {"status": "ok", "profit_total": 0.0, "trades": n, "timeframe": "5m", "market_change": 0.1}}
     r, near = lab.bar_moved(reg, {"C": b2(4), "D": b2(4), "F": b2(0)}, d)
     check("back tomorrow: up over the years, steadiest first, then a young one with a few trades", near == ["E", "A", "B", "D"], near)
+    # a file too young for a record, run over the years its author could see: failing even there keeps it out, being up there means nothing
+    old = lab.LONG_FILE; lab.LONG_FILE = os.path.join(t, "past.json"); X = lambda a, b, days=1771, n=200: {"days": days, "trades": n, "result": a, "then": b}
+    json.dump({"past": {"a" * 64 + ":A": X(-0.9, -0.8), "b" * 64 + ":B": X(2.0, 1.0), "c" * 64 + ":C": X(-0.9, -0.1), "e" * 64 + ":E": X(-0.9, -0.9, n=20), q + ":Q": X(-0.5, -0.6)}, "records": {}}, open(lab.LONG_FILE, "w"))
+    reg2 = {"sha256": {x + ".py": x * 64 for x in "abce"}, "strategies": {x.upper(): {"file": x + ".py"} for x in "abce"}}; pl = lambda n, f=None: lab.past_lost(reg2, n, f)
+    check("only a loss of over 15% on both lists, over a year and 30 trades, counts", [bool(pl(n)) for n in "ABCE"] == [True, False, False, False] and bool(pl("Q", "q.py")) and pl("Z") is None)
+    good = {"status": "ok", "profit_total": 0.4, "trades": 20, "timeframe": "5m", "market_change": 0.0}; w = lab.park_new(good, d, None, pl("A"))
+    check("then it doesn't start, whatever its last 45 days say, and the reason has both numbers", w and w["past"] and "$100 on today's coins" in w["why"] and "$200 on the coins" in w["why"], w)
+    check("being up over those years changes nothing: the 45 days decide", lab.park_new(good, d, None, pl("B")) is None and lab.park_new(dict(good, profit_total=-0.5), d, None, pl("B")) is not None)
+    check("a long record comes first", lab.park_new(good, d, Y(0.5, 0.5), pl("A")) is None)
+    check("it is not a long record: nothing of it reaches the bot's page", lab.long_of(reg2, "A") is None)
+    lab.LONG_FILE = old
     # the queue: the good long record goes first
     os.makedirs(os.path.join(t, "strategies")); lab.PUB = t; lab.GATE_BETWEEN = True; lab.COLLECTION_PER_DAY = 1
     pre = lambda pt, n=40: {"on": "2026-12-30", "bt": {"status": "ok", "profit_total": pt, "trades": n, "timeframe": "5m"}}

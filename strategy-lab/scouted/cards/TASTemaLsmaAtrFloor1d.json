@@ -1,0 +1,22 @@
+{
+ "id": "TASTemaLsmaAtrFloor1d",
+ "title": "TEMA over LSMA above the 50-day ATR trail high, a fifth out at +15% and +30% (Wunderbit)",
+ "found": "2026-12-30",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/0mCr8Nfv/",
+  "author": "Wunderbit Trading",
+  "note": "Open source (MPL 2.0), one of TradingView's most-liked strategies, written for Bitcoin on 4h. Our own test: +36% from 2022 to Nov 7, 2026 on the 20 biggest coins of each year, daily candles, 0.4% a round trip, buying only, worst drop 12%; holding those coins lost 70%."
+ },
+ "rules": "Daily: TEMA(25) crosses above LSMA(100) and the close is above the highest ATR trail (3.5 ATR(8)) of 50 days: buy at the next open. Sell a fifth at +15% and at +30%; the rest after a close under that trail high, a cross back, or a close 5% under the entry.",
+ "assumptions": [
+  "Daily candles instead of the author's 4h on Bitcoin",
+  "The Lab's 20 coins on spot, 5 slots, equal stakes",
+  "The two fifths are sold at the market when price gets there"
+ ],
+ "why": "Up in four of five years in our test of 448 of TradingView's most-liked strategies, where only a third made money buying only.",
+ "timeframe": "1d",
+ "board": "spot",
+ "family": "trend",
+ "expected_trades_30d": 4
+}
