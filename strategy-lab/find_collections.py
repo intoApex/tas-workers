@@ -38,7 +38,10 @@ QUERIES = ("freqtrade strategies", "freqtrade strategy", "topic:freqtrade", "top
            "freqtrade stochastic", "freqtrade dry run", "freqtrade paper trading", "freqtrade llm strategy", "freqtrade ai agent strategy",
            # 2026-12-29 (daily scout): the lists above read 1,465 repos and found 10 with anything new, 4 of them kept
            "freqtrade strategies pushed:>2026-12-22", "freqtrade docker-compose strategies", "freqtrade config.json strategy", "freqtrade telegram bot strategy",
-           "freqtrade keltner", "freqtrade donchian", "freqtrade momentum strategy", "freqtrade swing", "freqtrade 4h strategy", "freqtrade 1h strategy")
+           "freqtrade keltner", "freqtrade donchian", "freqtrade momentum strategy", "freqtrade swing", "freqtrade 4h strategy", "freqtrade 1h strategy",
+           # 2026-12-30 (daily scout): the lists above read 1,410 repos and found 4 with anything new, none kept
+           "freqtrade strategies pushed:>2026-12-26", "freqtrade 15m strategy", "freqtrade 5m scalping strategy", "freqtrade 1d strategy",
+           "freqtrade parabolic sar", "freqtrade cci", "freqtrade williams", "freqtrade mfi", "freqtrade obv", "freqtrade hull moving average")
 # not collections: Freqtrade itself, its UI and libraries, and lists of links
 SKIP = re.compile(r"^(freqtrade/(freqtrade|frequi|technical|ftui)|ccxt/ccxt)$|awesome|best-of-|^intoApex/", re.I)
 SKIP_WORDS = tuple(w for w in lab.PINNED_SKIP if w != "futures") + ("freqtrade/templates/", "freqtrade/optimize/", "freqtrade/strategy/", "/tests/")
