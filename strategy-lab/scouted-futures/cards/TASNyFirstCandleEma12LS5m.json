@@ -1,0 +1,23 @@
+{
+ "id": "TASNyFirstCandleEma12LS5m",
+ "found": "2026-12-30",
+ "board": "futures",
+ "title": "First New York 5-minute candle vs the 12 EMA, stop trailed to each candle's low/high, out at the stock close (Saad Ferdi's re-test)",
+ "source": {
+  "kind": "blog",
+  "url": "https://www.mql5.com/en/blogs/post/780027",
+  "author": "Saad Ferdi",
+  "note": "Viral short-video rule re-tested on NQ: PF 1.11 after costs 2019-2026, 0.88 in 2010-2018; he fixed the stop, trail and exit."
+ },
+ "rules": "09:30-09:35 New York candle closes above the 12 EMA: long next candle; below: short. Stop at the other end of that candle, then trailed after every closed candle to its low (high), only in the trade's favour. Close after the 15:55 candle. One trade a day.",
+ "assumptions": [
+  "Moved from Nasdaq futures to the Lab's 20 perpetuals, New York stock-session times kept (ours)",
+  "Weekdays only (ours)",
+  "Exit on the 15:55 candle's close (ours timing)",
+  "1x leverage and the Lab's sizing instead of one contract"
+ ],
+ "why": "Tests whether the US stock open's first candle carries over to crypto; a fresh public re-test with every rule stated.",
+ "timeframe": "5m",
+ "family": "session",
+ "expected_trades_30d": 400
+}

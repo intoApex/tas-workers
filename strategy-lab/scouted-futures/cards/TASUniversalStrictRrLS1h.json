@@ -1,0 +1,25 @@
+{
+ "id": "TASUniversalStrictRrLS1h",
+ "found": "2026-12-30",
+ "board": "futures",
+ "title": "50 EMA trend, pullback to the 21 EMA, 5-bar swing stop, 24-bar target, only at 2R or better (Crypto 1H Universal Strict R:R)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/eKD9Xxl1-Crypto-1H-Universal-Strict-R-R",
+  "author": "ObiWan-Satoshi",
+  "note": "Open-source script; EMA 50 and 21, 3-bar wait, 0.15% body, 5-bar stop, 24-bar target and 2.0 R:R stated."
+ },
+ "rules": "Price on the 50 EMA's side with the EMA sloping that way; after a touch of the 21 EMA, within 3 bars, a candle closing back past it (body >= 0.15%), London/NY hours. Stop: 5-bar swing low/high plus an ATR buffer. Target: 24-bar high/low. Skip if target < 2x risk.",
+ "assumptions": [
+  "Slope: 50 EMA vs its value 3 candles earlier (ours)",
+  "Trigger candle: green for longs, red for shorts, closing past the 21 EMA (ours)",
+  "Touch window: the trigger candle and the 3 before it (ours reading of 'Max Wait Bars 3')",
+  "Sessions: 07:00-21:00 UTC (ours)",
+  "ATR buffer: 0.2 x ATR(14) (ours)",
+  "1x leverage, the Lab's 20 coins"
+ ],
+ "why": "A complete pullback system with stop, target and a reward-to-risk gate, carried over from yesterday's list.",
+ "timeframe": "1h",
+ "family": "trend",
+ "expected_trades_30d": 45
+}

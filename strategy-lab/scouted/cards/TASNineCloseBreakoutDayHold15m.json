@@ -1,0 +1,24 @@
+{
+ "id": "TASNineCloseBreakoutDayHold15m",
+ "found": "2026-12-30",
+ "board": "spot",
+ "title": "Buy over the 9-day closing high (and open + half yesterday's range), 1.5 ADR stop, out after a close that isn't a 10-day high (Polikarpov's 818 breakouts)",
+ "source": {
+  "kind": "blog",
+  "url": "https://www.mql5.com/en/blogs/post/786999",
+  "author": "Pavel Polikarpov",
+  "note": "Reported 409 trades each on BTC and ETH since 2018, 33-35% winners, both ended positive after costs."
+ },
+ "rules": "Level = max(highest of 9 previous daily closes, today's open + 0.5 x yesterday's range). Buy the first close at or above it. Stop 1.5 average daily ranges below, never moved. Sell at the start of the day after the first daily close that isn't the highest of the last 10.",
+ "assumptions": [
+  "15m candles instead of 1m (ours)",
+  "Average daily range over 14 days (ours)",
+  "Stop measured from the signal close (ours; the page is unclear)",
+  "After a stop, no entry on a day that follows a 10-day closing high (ours reading)",
+  "The Lab's 20 coins and equal stakes instead of 0.5% risk on one coin"
+ ],
+ "why": "A fresh (Dec 28) fully stated breakout test whose author published its losses as well as its edge.",
+ "timeframe": "15m",
+ "family": "breakout",
+ "expected_trades_30d": 60
+}

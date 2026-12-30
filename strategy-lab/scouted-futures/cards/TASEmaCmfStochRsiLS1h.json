@@ -1,0 +1,25 @@
+{
+ "id": "TASEmaCmfStochRsiLS1h",
+ "found": "2026-12-30",
+ "board": "futures",
+ "title": "EMA 200 side, CMF agreeing, Stoch RSI back out of 20/80, flip on the opposite signal (BTC Trend-Momentum script)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/OKxIjdsz/",
+  "author": "SystemsOverFeelings",
+  "note": "Open-source script; EMA 200, CMF, Stoch RSI cross out of OS/OB, opposite-signal exit; no stop or target by design."
+ },
+ "rules": "Long: close > EMA 200, CMF > 0, Stoch RSI %K crosses up through 20. Short: close < EMA 200, CMF < 0, %K crosses down through 80. Exit only on the opposite signal.",
+ "assumptions": [
+  "1h candles (ours)",
+  "CMF 20 against zero (ours)",
+  "Stoch RSI 14/14, %K smoothed 3 (ours)",
+  "Levels 20 and 80 (ours)",
+  "ATR filter off; no stop, as in the script",
+  "1x leverage, the Lab's 20 coins"
+ ],
+ "why": "Trend, volume and momentum in one rule set; carried over from yesterday's list.",
+ "timeframe": "1h",
+ "family": "momentum",
+ "expected_trades_30d": 120
+}

@@ -1,0 +1,23 @@
+{
+ "id": "TASEmaCrossRsiFortyFiveLS15m",
+ "found": "2026-12-30",
+ "board": "futures",
+ "title": "9/21 EMA cross with RSI over/under 50, out on the cross back or RSI 45/55 (BTC Trend EMA Crossover + RSI script)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://th.tradingview.com/script/iR2tIMy1-BTC-Trend-EMA-Crossover-RSI/",
+  "author": "connorgeary150",
+  "note": "Open-source script; RSI 14 with 50 entry, 45/55 exits stated; EMA lengths not given."
+ },
+ "rules": "Long: fast EMA crosses above slow with RSI(14) > 50. Short: crosses below with RSI < 50. Exit long: cross back or RSI < 45; exit short: cross back or RSI > 55. Stop 2 ATR.",
+ "assumptions": [
+  "EMA 9 and 21 (ours)",
+  "15m candles instead of 10-second bars (ours)",
+  "Stop 2 x ATR(14) from the signal close (ours)",
+  "1x leverage, the Lab's 20 coins"
+ ],
+ "why": "A quick RSI give-back exit is a different idea from the EMA crosses already running; easy to judge on 20 coins.",
+ "timeframe": "15m",
+ "family": "trend",
+ "expected_trades_30d": 400
+}
