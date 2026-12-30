@@ -30,6 +30,11 @@ check("the NYSE close is 16:00 New York on weekdays: 21:00 UTC in winter, 20:00 
 check("days keeps only those UTC weekdays: Fridays at 08:00, or only the Sunday CME reopen",
       scr.trigger_times(["08:00"], U(2026, 12, 14), U(2026, 12, 27), days=[4]) == [U(2026, 12, 18, 8), U(2026, 12, 25, 8)]
       and scr.trigger_times("cme_reopen", U(2026, 12, 18), U(2026, 12, 23), days=[6]) == [U(2026, 12, 20, 23)])
+check("offset_min shifts a named time and keeps its clock: 15:30 New York is 20:30 UTC in winter, 19:30 in summer",
+      scr.trigger_times("nyse_close", U(2026, 12, 21), U(2026, 12, 21, 23), offset_min=-30) == [U(2026, 12, 21, 20, 30)]
+      and scr.trigger_times("nyse_close", U(2027, 7, 6), U(2027, 7, 6, 23), offset_min=-30) == [U(2027, 7, 6, 19, 30)])
+check("days applies to the shifted time: 00:01 UTC on weekdays",
+      scr.trigger_times(["00:01"], U(2026, 12, 25), U(2026, 12, 28, 12), days=[0, 1, 2, 3, 4]) == [U(2026, 12, 25, 0, 1), U(2026, 12, 28, 0, 1)])
 pl = scr.placebo_times(ts, U(2026, 12, 20), U(2026, 12, 23))
 check("the placebo is the same minute of other hours, on the triggers' weekdays, at least an hour from any trigger",
       pl and all(t % 3600_000 == ts[0] % 3600_000 for t in pl) and all(min(abs(t - x) for x in ts) >= 3600_000 for t in pl)

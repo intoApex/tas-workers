@@ -1,0 +1,28 @@
+{
+ "id": "intraday-momentum-follow-btc",
+ "title": "BTC: follow the US-session move into the last half hour before the 16:00 New York close",
+ "added": "2026-12-30",
+ "status": "screening",
+ "source": {
+  "kind": "variant",
+  "url": "https://www3.nd.edu/~zda/intramom.pdf",
+  "author": "Baltussen, Da, Lammers, Martens (JFE 2021); variant by the idea scout",
+  "note": "Same mechanism as intraday-momentum-follow-sp500 on a different market, so a try of its own. Not the same bet as etf-fixing-fade-btc, which fades the last hour into the close and holds after it; this one follows the session's move during the last half hour and closes at 16:00."
+ },
+ "mechanism": "US-listed bitcoin ETFs now carry large listed options books, and dealers who are short gamma on them hedge in the direction of the day's move, in ETF shares, CME futures or spot, mostly late in the US session; the same leveraged-ETF rebalancing applies to the 2x bitcoin ETFs at the close. That flow should push bitcoin further the way it moved during the session in the last half hour before 16:00 New York. It is forced by the size of those books, so it should last as long as they are large.",
+ "who_loses": "Short-gamma dealers and leveraged-ETF rebalancers who must chase the move, and traders who fade the session's move into the close.",
+ "venue": "binance_futures",
+ "market": "BTC/USDT:USDT",
+ "trigger": {
+  "type": "clock",
+  "times": "nyse_close",
+  "offset_min": -30,
+  "lookback_min": 360,
+  "min_move_pct": 0.5,
+  "side": "follow",
+  "hold_min": 30
+ },
+ "cost_pct_round_trip": 0.08,
+ "kill": "After 60 weekdays with a 09:30-15:30 New York move of 0.5% or more: gross edge under the 0.08% cost, or the same rule at other hours of weekdays does as well.",
+ "next": "Screened at once on the Lab's Binance BTC perp candles (from Sep 11, 2026: about 80 weekdays, so a verdict this week). If it passes, split by days of large ETF options volume against quiet days."
+}
