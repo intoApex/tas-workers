@@ -1,0 +1,36 @@
+{
+ "id": "krx-open-follow-skhynix",
+ "title": "SK Hynix perp: follow the pre-market hour into the 09:01 Seoul switch to the KRX price",
+ "added": "2026-12-30",
+ "status": "screening",
+ "source": {
+  "kind": "venue_docs",
+  "url": "https://docs.trade.xyz/llms-full.txt",
+  "author": "trade[XYZ] docs (Korea stocks page and specification index)",
+  "note": "The docs list the xyz:SKHX oracle as internal from 20:00 to 09:01 Seoul on weekdays (Friday 20:00 to Monday 09:01 at weekends) and external, from KRX in won converted at USD/KRW, from 09:01 to 15:20 and 16:00 to 20:00; on resumption the oracle 'reverts to the externally derived price on the next tick'. While internal, the oracle is an EMA (30-minute time constant) of the book's impact price, each update capped at 50 bps; the mark is clamped 1% per update and the discovery bound is 10% at 10x. Galaxy Research (Jul 31, 2026, https://www.galaxy.com/insights/research/hyperliquid-tradexyz-oracle-liquidations) describes the July 28 SK Hynix liquidations at a pre-market switch and gives 08:00 Seoul (NXT) as the switch time then; the docs now say 09:01. trade.xyz's fee page (read Dec 30, 2026): HIP-3 markets pay 2x Hyperliquid's usual fees, 0.09% taker at the base tier, so 0.18% for a taker round trip; growth mode, where enabled, cuts that by 90% or more, and the docs don't say which markets have it."
+ },
+ "mechanism": "SK Hynix trades in Seoul from 08:00 (NXT pre-market) and 09:00 (KRX), but the perp's oracle stays on its own slow, capped internal EMA until 09:01 Seoul, so in the hour before the switch the real share price is already being discovered while the perp's oracle and mark can only follow part of the way, and leveraged traders are reluctant to push the book far from a mark that can liquidate them. At 09:01 the oracle jumps to the live KRX price on the next tick, so a move the perp started in that hour should be completed in the minutes after, not given back. The lag comes from the venue's own anti-manipulation rules (EMA, per-update cap, mark clamp), which it has kept after the July incident, so it should recur every trading day.",
+ "who_loses": "Perp traders who fade the pre-market drift as thin-book noise, and positions whose stops or liquidation prices sit just past the capped mark when the oracle catches up.",
+ "venue": "hyperliquid",
+ "market": "xyz:SKHX",
+ "trigger": {
+  "type": "clock",
+  "times": [
+   "00:01"
+  ],
+  "days": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "lookback_min": 60,
+  "min_move_pct": 0.3,
+  "side": "follow",
+  "hold_min": 15
+ },
+ "cost_pct_round_trip": 0.18,
+ "kill": "After 30 switches with a pre-market move of 0.3% or more: gross edge under the 0.18% cost, or the same rule at other hours of weekdays does as well. Also dead if the opposite side (fade) does better, which would mean the perp over-reacts before the switch instead.",
+ "next": "Screened automatically: xyz:SKHX is already among the recorded xyz markets (00:01 UTC is 09:01 Seoul all year; Korea has no daylight saving). About 20 switches a month, so a verdict in about two months; KRX holidays (Dec 31, Jan 1, Lunar New Year) give no switch and add placebo-like noise. Check the docs' Aug 13, 2026 changelog 'Equities - Internal Session Hours' for whether the switch moved from 08:00 to 09:01, and if it is 08:00 make a variant card at 23:00 UTC. If it passes, price the switch from the recorder's books (pin xyz:SKHX for the 10-second books if needed)."
+}

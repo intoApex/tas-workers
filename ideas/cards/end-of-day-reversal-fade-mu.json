@@ -1,0 +1,28 @@
+{
+ "id": "end-of-day-reversal-fade-mu",
+ "title": "Micron perp: fade a large drop since the open in the last half hour of the US session",
+ "added": "2026-12-30",
+ "status": "screening",
+ "source": {
+  "kind": "paper",
+  "url": "https://www3.nd.edu/~zda/EOD.pdf",
+  "author": "Baltussen, Da, Soebhag (working paper, September 2026)",
+  "note": "'End-of-Day Reversal': in US stocks from 1993 to 2024, the return up to 15:00 predicts the opposite in the last half hour (value-weighted long-short 3.55 bps a day, t 11.05), and the reversal comes 'entirely' from stocks that fell. The authors say it might not be exploitable by many investors after costs. Single-stock, the opposite of the index-level momentum card. trade.xyz's fee page (read Dec 30, 2026): HIP-3 markets pay 2x Hyperliquid's usual fees, 0.09% taker at the base tier, so 0.18% for a taker round trip; growth mode, where enabled, cuts that by 90% or more, and the docs don't say which markets have it."
+ },
+ "mechanism": "After a stock falls during the day, retail traders buy the dip in the last half hour and short sellers cut new short positions to avoid holding risk overnight, so the price recovers part of the drop before the close. The perp's oracle is the stock's own price during the cash session, so it is pulled along. Both behaviours are habits of the participants rather than information, so the effect should persist; the paper finds it stronger after bigger moves and in more volatile names.",
+ "who_loses": "Late sellers who dump a falling stock into the close, and anyone shorting the drop late in the session.",
+ "venue": "hyperliquid",
+ "market": "xyz:MU",
+ "trigger": {
+  "type": "clock",
+  "times": "nyse_close",
+  "offset_min": -30,
+  "lookback_min": 360,
+  "min_move_pct": 1.0,
+  "side": "fade",
+  "hold_min": 30
+ },
+ "cost_pct_round_trip": 0.18,
+ "kill": "After 30 weekdays with a 09:30-15:30 move of 1% or more: gross edge under the 0.18% cost, or the same rule at other hours of weekdays does as well. If the screen passes only on rises (not drops), the paper's mechanism is not what is working.",
+ "next": "The screener fades both directions; the paper says only drops reverse, so split by direction by hand if it gets close. The lookback is 09:30 to 15:30, not the paper's previous close to 15:00. xyz:MU is among the recorded markets (from Dec 6); a 1% day move in Micron is common, so about 12 events a month. If it holds, variants on xyz:NVDA and xyz:SNDK (each a try of its own)."
+}

@@ -1,0 +1,28 @@
+{
+ "id": "intraday-momentum-follow-sp500",
+ "title": "S&P 500 perp: follow the day's move into the last half hour before the 16:00 New York close",
+ "added": "2026-12-30",
+ "status": "screening",
+ "source": {
+  "kind": "paper",
+  "url": "https://www3.nd.edu/~zda/intramom.pdf",
+  "author": "Baltussen, Da, Lammers, Martens (Journal of Financial Economics 142, 2021)",
+  "note": "'Hedging demand and market intraday momentum': across 60+ futures from 1974 to 2020, the return from the previous close to 30 minutes before the close predicts the last 30 minutes, strongest in equity index futures (pooled slope 4.18, t 7.29) and stronger on days when option dealers are short gamma; it reverts over the next days. The authors say it might not be exploitable after costs for some investors. This card tests it on the perp, whose oracle is the spot index during the cash session. trade.xyz's fee page (read Dec 30, 2026): HIP-3 markets pay 2x Hyperliquid's usual fees, 0.09% taker at the base tier, so 0.18% for a taker round trip; growth mode, where enabled, cuts that by 90% or more, and the docs don't say which markets have it."
+ },
+ "mechanism": "Option market makers who are net short gamma, and leveraged ETFs that must rebalance at the close, have to trade in the direction of the day's move, and they concentrate that hedging in the last half hour; the flow pushes the index further the way it has already gone. The perp's oracle is the spot S&P 500 during the cash session, so the perp is carried along. The hedging is forced by the size of the options and leveraged-ETF books, not by a view, so it should persist as long as those books are large.",
+ "who_loses": "Short-gamma dealers and leveraged-ETF rebalancers who must buy high and sell low into the close, and traders who fade the day's move late in the session.",
+ "venue": "hyperliquid",
+ "market": "xyz:SP500",
+ "trigger": {
+  "type": "clock",
+  "times": "nyse_close",
+  "offset_min": -30,
+  "lookback_min": 360,
+  "min_move_pct": 0.3,
+  "side": "follow",
+  "hold_min": 30
+ },
+ "cost_pct_round_trip": 0.18,
+ "kill": "After 40 weekdays with a 09:30-15:30 move of 0.3% or more: gross edge under the 0.18% cost, or the same rule at other hours of weekdays does as well.",
+ "next": "Uses the new offset_min trigger field (added to the screener in this PR): 15:30 New York in summer and winter. The lookback is 09:30 to 15:30, not the paper's previous close, because the screener measures the move straight before the trigger; a manual check with the previous close would be closer to the paper. About 10 to 15 events a month at the 0.3% threshold; the recorder has xyz:SP500 from Dec 6, so a first verdict in about a month. US holidays (Jan 1, Jan 18) still fire on the perp and add noise."
+}
