@@ -58,4 +58,15 @@ fd.BUDGET = 240
 def busy(url, **q): raise fd.Busy("429")
 fd.get = busy; s = go("2027-01-02T00:22:00"); check("Binance asks for a pause: it stops", s["state"] == "goes on", s)
 fd.get = fake; s = go("2027-01-02T00:32:00"); check("and goes on later", s["state"] == "ok" and s["last_day"] == "2027-01-01", s)
+
+# Binance's stock futures: the same file, their own kind and folders
+os.environ.update({"MARKET_KIND": "TRADIFI_PERPETUAL", "MARKET_DATA": tmp + "/data2", "MARKET_PUBLIC": tmp + "/stocks"}); spec = importlib.util.spec_from_file_location("fs", os.path.join(REPO, "market", "futures_daily.py")); fs = importlib.util.module_from_spec(spec); spec.loader.exec_module(fs)
+def stocks(url, **q):
+    if url.endswith("exchangeInfo"): return {"symbols": [{"symbol": p, "contractType": k, "quoteAsset": "USDT"} for p, k in (("BTCUSDT", "PERPETUAL"), ("NVDAUSDT", "TRADIFI_PERPETUAL"), ("XAUUSDT", "TRADIFI_PERPETUAL"))]}
+    if "data-api" in url: raise AssertionError("no spot market to ask")
+    r = fake(url, **q); return r + [{"symbol": p, "fundingTime": x["fundingTime"], "fundingRate": "0.0002"} for x in r if x["symbol"] == "BTCUSDT" for p in ("NVDAUSDT", "XAUUSDT")] if url.endswith("fundingRate") else r
+fs.get = stocks
+with contextlib.redirect_stdout(io.StringIO()): fs.main(dt.datetime(2026, 12, 30, 0, 12, tzinfo=dt.timezone.utc))
+d = json.load(open(tmp + "/stocks/days/2026-12-28.json")); check("stock futures in files of their own: candles and funding, no spot, no coins", sorted(d["perp"]) == ["NVDAUSDT", "XAUUSDT"] == sorted(d["funding"]) and d["spot"] == {} and d["funding"]["NVDAUSDT"] == 0.0006 and json.load(open(tmp + "/stocks/status.json"))["state"] == "ok" and not os.path.exists(tmp + "/stocks/coins.json"), d)
+check("the coins' folder isn't touched", sorted(os.listdir(tmp + "/public"))[0] == "coins.json" and "NVDAUSDT" not in day("2026-12-28")["perp"])
 print("ALL OK" if ok else "SOME CHECKS FAILED"); sys.exit(0 if ok else 1)
