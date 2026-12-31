@@ -56,7 +56,7 @@ def binance(slow):
 
 
 def binance_slow():
-    info = get(FAPI + "exchangeInfo")["symbols"]; perp = [s for s in info if s.get("contractType") == "PERPETUAL" and s.get("quoteAsset") == "USDT" and s["symbol"].isascii()]
+    info = get(FAPI + "exchangeInfo")["symbols"]; perp = [s for s in info if s.get("contractType") in ("PERPETUAL", "TRADIFI_PERPETUAL") and s.get("quoteAsset") == "USDT" and s["symbol"].isascii()]    # the second kind: stocks, funds, metals, energy
     return {"live": {s["symbol"] for s in perp if s.get("status") == "TRADING"}, "hours": {r["symbol"]: num(r.get("fundingIntervalHours")) or 8 for r in get(FAPI + "fundingInfo")},
             "vol": {r["symbol"]: num(r.get("quoteVolume")) for r in get(FAPI + "ticker/24hr")},
             "ends": {coin_of(s["symbol"][:-4])[0]: int(s["deliveryDate"]) for s in perp if 0 < int(s.get("deliveryDate") or 0) < NEVER},

@@ -10,6 +10,9 @@ This server is in Frankfurt. The site's paper records of strategies that hold ma
   coins.json              {SYM: first day its spot pair traded}, "2020-01-01" when it is older than that
   status.json             last run, last day, what went wrong
 
+Since 2026-12-31 a second start (MARKET_KIND=TRADIFI_PERPETUAL, its own folders) does the same for Binance's futures on stocks, funds,
+metals and energy: market/stocks/days/<day>.json, without "spot", which they don't have there. The coins' files are as before.
+
 A day is written once, after it has ended, and never changed. deploy.sh starts this every ten minutes until yesterday's file is there;
 each start works for at most BUDGET seconds, so the first run, which reads back to FIRST_DAY, takes a few of them and never holds up a
 deploy. Standard library only, no keys.
@@ -18,6 +21,7 @@ import concurrent.futures as cf, datetime as dt, json, os, sys, time, urllib.err
 
 DATA = os.environ.get("MARKET_DATA", "/srv/tas/data/market")
 PUB = os.environ.get("MARKET_PUBLIC", "/srv/tas/public/market")
+KIND = os.environ.get("MARKET_KIND", "PERPETUAL"); COINS = KIND == "PERPETUAL"      # Binance's own name for the kind of future
 FIRST_DAY = os.environ.get("MARKET_FIRST_DAY", "2026-06-15")
 BUDGET = float(os.environ.get("MARKET_BUDGET", "240"))
 FUNDING_PAUSE = float(os.environ.get("MARKET_FUNDING_PAUSE", "0.7"))   # Binance allows 500 funding requests per 5 minutes
@@ -85,7 +89,7 @@ def main(now=None):
     if not want: return 0
     done = f"{want[0]} to {last}"; st = {"at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
     try:
-        info = get(FAPI + "exchangeInfo"); syms = sorted(s["symbol"] for s in info["symbols"] if s.get("contractType") == "PERPETUAL" and s.get("quoteAsset") == "USDT" and s["symbol"].isascii())
+        info = get(FAPI + "exchangeInfo"); syms = sorted(s["symbol"] for s in info["symbols"] if s.get("contractType") == KIND and s.get("quoteAsset") == "USDT" and s["symbol"].isascii())
         known = load(os.path.join(DATA, "pairs.json"), []); syms = sorted(set(syms) | set(known)); save(os.path.join(DATA, "pairs.json"), syms)
         first = load(os.path.join(DATA, "first.json"), {})
         def one(sym):
@@ -94,10 +98,10 @@ def main(now=None):
             p = os.path.join(DATA, "pair", sym + ".json"); c = load(p, {"perp": {}, "spot": {}, "upto": None})
             if c["upto"] and c["upto"] >= last: return "ok"
             a = max(want[0], c["upto"] or want[0])
-            for kind, base in (("perp", FAPI), ("spot", SPOT)):
+            for kind, base in (("perp", FAPI), ("spot", SPOT))[:2 if COINS else 1]:
                 got = candles(base, sym, a, last)
                 if got: c[kind].update(got)
-            if not first.get(sym):   # asked again every day until there is a spot pair
+            if COINS and not first.get(sym):   # asked again every day until there is a spot pair
                 r = get(SPOT + "klines", symbol=sym, interval="1d", startTime=ms("2020-01-01"), limit=1); first[sym] = iso(r[0][0]) if r else None
             keep = days_between(want[0], last)[0]; c = {"perp": {d: v for d, v in c["perp"].items() if d >= keep}, "spot": {d: v for d, v in c["spot"].items() if d >= keep}, "upto": last}
             save(p, c); return "ok"
@@ -114,9 +118,10 @@ def main(now=None):
         for d in reversed(want):                             # yesterday first: it is the one that somebody waits for
             if left() < 15: raise Busy("more days left for the next start")
             f = funding(d); perp = {s: C[s]["perp"][d] for s in syms if d in C[s]["perp"]}; spot = {s: C[s]["spot"][d] for s in syms if d in C[s]["spot"]}
-            if "BTCUSDT" not in perp or "BTCUSDT" not in spot or "BTCUSDT" not in f or len(f) < 0.8 * len(perp): raise RuntimeError(f"{d} is not complete: {len(perp)} futures, {len(spot)} spot, {len(f)} with funding")
+            if not COINS: f = {s: v for s, v in f.items() if s in perp}
+            if COINS and not ("BTCUSDT" in perp and "BTCUSDT" in spot and "BTCUSDT" in f) or len(f) < 0.8 * len(perp): raise RuntimeError(f"{d} is not complete: {len(perp)} futures, {len(spot)} spot, {len(f)} with funding")
             save(os.path.join(PUB, "days", d + ".json"), {"day": d, "made_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "perp": perp, "spot": spot, "funding": f})
-        save(os.path.join(PUB, "coins.json"), {k: v for k, v in sorted(first.items()) if v})
+        if COINS: save(os.path.join(PUB, "coins.json"), {k: v for k, v in sorted(first.items()) if v})
         for s in syms: C[s]["perp"] = C[s]["spot"] = {}       # the day files have it all; the next run starts from here
         for s in syms: save(os.path.join(DATA, "pair", s + ".json"), {"perp": {}, "spot": {}, "upto": last})
         st["state"] = "ok"
