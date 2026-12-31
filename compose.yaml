@@ -198,3 +198,45 @@ services:
     logging:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
+
+  # The watcher (watch/watch.py, 2026-12-31): the futures of Binance, Bybit, OKX, Hyperliquid, trade.xyz, Bitget and Gate, Binance's spot
+  # pairs and the pool prices of wrapped coins and dollars every minute, kept raw; and every event (a coin moving by itself, a gap between exchanges,
+  # a wrapped coin off its value, an exchange's notice) followed for a week on every exchange. The Lab replays one coin on one exchange;
+  # funding between exchanges, price gaps and news can only be tested on this. Public endpoints, no keys, it trades nothing.
+  # Results at /watch/status.json, /watch/events.json, /watch/days/. It restarts itself on new code and goes on where it was.
+  watch:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: ["python", "-u", "/app/watch.py"]
+    volumes:
+      - ./watch:/app:ro
+      - /srv/tas/data/watch:/data
+      - /srv/tas/public/watch:/public/watch
+    mem_limit: 768m
+    cpus: 0.5
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+  # History for the same questions (past/run.py, 2026-12-31): every sudden move of a single coin since 2021 from Binance's public files, and
+  # what holders paid at Bybit, Gate, Hyperliquid and trade.xyz as far back as they give it. The first run takes about a day at a polite pace; after
+  # that a few minutes a week. Results at /past/status.json, /past/moves/, /past/funding-<exchange>.json.gz. No keys.
+  past:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: ["python", "-u", "/app/run.py"]
+    volumes:
+      - ./past:/app:ro
+      - /srv/tas/data/past:/data
+      - /srv/tas/public/past:/public/past
+    mem_limit: 1200m
+    cpus: 0.75
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

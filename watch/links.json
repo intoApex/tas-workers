@@ -1,0 +1,31 @@
+{
+ "about": "Coins that should be worth the same as something else. 'spot': Binance spot pairs against 1 dollar or against another coin. 'chain': a token on a chain, priced from its pools by DefiLlama, against a dollar, or against the coin it wraps. rate 1 means one for one; 'own' means it earns, so its own ratio of the last day is the measure.",
+ "spot": [
+  {"name": "USDC", "of": "$"}, {"name": "FDUSD", "of": "$"}, {"name": "USDE", "of": "$"}, {"name": "USD1", "of": "$"}, {"name": "TUSD", "of": "$"}, {"name": "USDP", "of": "$"},
+  {"name": "PAXG", "of": "XAU", "rate": "own"}, {"name": "XAUT", "of": "XAU", "rate": "own"}, {"name": "RLUSD", "of": "$"}, {"name": "XUSD", "of": "$"}, {"name": "BFUSD", "of": "$"}, {"name": "WBTC", "of": "BTC"}, {"name": "WBETH", "of": "ETH", "rate": "own"}, {"name": "BNSOL", "of": "SOL", "rate": "own"}],
+ "chain": [
+  {"name": "WTAO", "of": "TAO", "id": "ethereum:0x77E06c9eCCf2E797fd462A92B6D7642EF85b0A44"},
+  {"name": "WBTC", "of": "BTC", "id": "ethereum:0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599"},
+  {"name": "cbBTC", "of": "BTC", "id": "ethereum:0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf"},
+  {"name": "tBTC", "of": "BTC", "id": "ethereum:0x18084fbA666a33d37592fA2633fD49a74DD93a88"},
+  {"name": "LBTC", "of": "BTC", "id": "ethereum:0x8236a87084f8B84306f72007F36F2618A5634494", "rate": "own"},
+  {"name": "stETH", "of": "ETH", "id": "ethereum:0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84"},
+  {"name": "wstETH", "of": "ETH", "id": "ethereum:0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0", "rate": "own"},
+  {"name": "weETH", "of": "ETH", "id": "ethereum:0xCd5fE23C85820F7B72D0926FC9b05b43E359b7ee", "rate": "own"},
+  {"name": "rsETH", "of": "ETH", "id": "ethereum:0xA1290d69c65A6Fe4DF752f95823fae25cB99e5A7", "rate": "own"},
+  {"name": "ezETH", "of": "ETH", "id": "ethereum:0xbf5495Efe5DB9ce00f80364C8B423567e58d2110", "rate": "own"},
+  {"name": "cbETH", "of": "ETH", "id": "ethereum:0xBe9895146f7AF43049ca1c1AE358B0541Ea49704", "rate": "own"},
+  {"name": "rETH", "of": "ETH", "id": "ethereum:0xae78736Cd615f374D3085123A210448E74Fc6393", "rate": "own"},
+  {"name": "USDe", "of": "$", "id": "ethereum:0x4c9EDD5852cd905f086C759E8383e09bff1E68B3"},
+  {"name": "sUSDe", "of": "$", "id": "ethereum:0x9D39A5DE30e57443BfF2A8307A4256c8797A3497", "rate": "own"},
+  {"name": "USDC", "of": "$", "id": "ethereum:0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"},
+  {"name": "DAI", "of": "$", "id": "ethereum:0x6B175474E89094C44Da98b954EedeAC495271d0F"},
+  {"name": "USDS", "of": "$", "id": "ethereum:0xdC035D45d973E3EC169d2276DDab16f1e407384F"},
+  {"name": "crvUSD", "of": "$", "id": "ethereum:0xf939E0A03FB07F59A73314E73794Be0E57ac1b4E"},
+  {"name": "GHO", "of": "$", "id": "ethereum:0x40D16FC0246aD3160Ccc09B8D0D3A2cD28aE6C2f"},
+  {"name": "PYUSD", "of": "$", "id": "ethereum:0x6c3ea9036406852006290770BEdFcAbA0e23A0e8"},
+  {"name": "FRAX", "of": "$", "id": "ethereum:0x853d955aCEf822Db058eb8505911ED77F175b99e"},
+  {"name": "USD0", "of": "$", "id": "ethereum:0x73A15FeD60Bf67631dC6cd7Bc5B6e8da8190aCF5"},
+  {"name": "LUSD", "of": "$", "id": "ethereum:0x5f98805A4E8be255a32880FDeC7F6728C6568bA0"},
+  {"name": "FDUSD", "of": "$", "id": "ethereum:0xc5f0f7b66764F6ec8C8Dff7BA683102295E16409"}]
+}
