@@ -116,7 +116,7 @@ def step(season, prev, days, now, app=None):
     out = {k: season[k] for k in ("season", "title", "start", "days", "start_usd", "cost", "names", "retire_drawdown")}; out["updated"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     if not season.get("start") or not season.get("bots"): return {**out, "state": "waiting", "bots": []}
     last = max(days) if days else plus(season["start"], -3); end = plus(season["start"], season["days"] - 1); old = {b["slug"]: b for b in ((prev or {}).get("bots") or []) if prev.get("start") == season["start"]}
-    out.update(end=end, last_day=last, day=max(0, min(season["days"], (D(last) - D(season["start"])).days + 1)), yardstick=yardstick(season, days, last), bots=[])
+    out.update(end=end, last_day=last, as_of=last, day=max(0, min(season["days"], (D(last) - D(season["start"])).days + 1)), yardstick=yardstick(season, days, last), bots=[])
     out["state"] = "final" if last >= end else "running" if last >= season["start"] else "starts soon"
     for b in season["bots"]:
         r = {k: b.get(k) for k in ("slug", "lab", "model", "model_id", "answered_model", "answered_at", "file", "sha256")}; o = old.get(b["slug"]) or {}
