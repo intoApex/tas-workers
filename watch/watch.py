@@ -38,6 +38,7 @@ ALONE, GAP, LINK = 0.05, 0.01, 0.02
 STEPS = [0, 1, 2, 3, 5, 10, 15, 30, 60, 120, 240, 480, 720, 1440, 2880, 4320, 7200, 10080]      # minutes after the event
 QUIET = {"alone": 1440, "gap": 360, "link": 1440, "notice": 0, "ends": 0, "new": 0}               # minutes before the same thing counts again
 LEVELS = (0.002, 0.005, 0.01, 0.02)
+RULE = 2                                                       # which rule for tickers that two things share the saved state was made with (same_coin)
 iso = lambda m: dt.datetime.fromtimestamp(m * 60, dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 day_of = lambda m: iso(m)[:10]
 r6 = lambda x: None if x is None else float(f"{x:.6g}")
@@ -84,12 +85,17 @@ class Watch:
         for f in sorted(os.listdir(os.path.join(DATA, "open"))) if os.path.isdir(os.path.join(DATA, "open")) else []:
             e = load(os.path.join(DATA, "open", f)); self.events.update({e["id"]: e} if e else {})
         s = load(os.path.join(DATA, "state.json"), {}); self.known = {k: set(v) for k, v in s.get("notices", {}).items()}; self.ended, self.quiet = s.get("ended", {}), s.get("quiet", {}); self.seen = set(s["seen"]) if s.get("seen") else None
-        self.stat, self.stat_day = s.get("stat", {}), s.get("stat_day"); self.odd = {tuple(k.split("|")): 0 for k in s.get("same", [])}
+        self.stat, self.stat_day = s.get("stat", {}), s.get("stat_day")
+        if s.get("rule") == RULE: self.odd = {tuple(k.split("|")): 0 for k in s.get("same", [])}
+        else:                                                 # written under an older rule for who belongs together: judged again, and what came of it is dropped
+            for i in [i for i, e in self.events.items() if e["kind"] == "gap"]:
+                del self.events[i]; os.remove(os.path.join(DATA, "open", i + ".json"))
+            self.stat = {}
 
     def keep(self):
         """What a restart must not forget."""
         q = {k: v for k, v in self.quiet.items() if self.last is None or self.last - v < 2 * 1440}
-        save(os.path.join(DATA, "state.json"), {"notices": {k: sorted(v)[-2000:] for k, v in self.known.items()}, "ended": self.ended, "seen": sorted(self.seen or []), "quiet": q, "stat": self.stat, "stat_day": self.stat_day, "same": ["|".join(k) for k, n in self.odd.items() if not n]})
+        save(os.path.join(DATA, "state.json"), {"notices": {k: sorted(v)[-2000:] for k, v in self.known.items()}, "ended": self.ended, "seen": sorted(self.seen or []), "quiet": q, "stat": self.stat, "stat_day": self.stat_day, "rule": RULE, "same": ["|".join(k) for k, n in self.odd.items() if not n]})
 
     # ----- one minute -----
 
@@ -124,17 +130,17 @@ class Watch:
         return new
 
     def same_coin(self, c, at):
-        """Two coins can share a ticker. An exchange whose price is 5% or more away from the others when we first see it is left out until it has
-        been with them for an hour. One that drifts away later is a gap, and stays in."""
-        if len(at) < 2:
-            for v in at: self.odd.setdefault((c, v), 0)
-            return
-        for v, r in at.items():
-            others = [(x[0] + x[1]) / 2 for w, x in at.items() if w != v and not self.odd.get((c, w))]
-            if not others: self.odd.setdefault((c, v), 0); continue
-            far = abs((r[0] + r[1]) / 2 / statistics.median(others) - 1) >= 0.05; was = self.odd.get((c, v))
-            if was is None: self.odd[(c, v)] = 60 if far and (r[3] or 0) <= max(at[w][3] or 0 for w in at if w != v) else 0
+        """Two things can share a ticker: BB is a coin at Binance and BlackBerry at trade.xyz. When we first see a ticker, the exchanges whose prices lie within
+        5% of each other belong together: the largest group is in, and of two groups of the same size the one that trades more. Everyone else is
+        left out until it has been with them for an hour. One that drifts away later is a gap and stays in, unless it is at half or double."""
+        price = {v: (r[0] + r[1]) / 2 for v, r in at.items()}; inside = [v for v in at if self.odd.get((c, v)) == 0]
+        if not inside: near = {v: [w for w in at if abs(price[w] / price[v] - 1) < 0.05] for v in at}; inside = near[max(at, key=lambda v: (len(near[v]), sum(at[w][3] or 0 for w in near[v])))]
+        mid = statistics.median(price[v] for v in inside)
+        for v in at:
+            x, was = price[v] / mid, self.odd.get((c, v)); far = abs(x - 1) >= 0.05
+            if was is None: self.odd[(c, v)] = 60 if far else 0
             elif was: self.odd[(c, v)] = 60 if far else was - 1
+            elif len(inside) >= 3 and not 0.5 < x < 2: self.odd[(c, v)] = 60
 
     def event(self, m, kind, coin, key, **more):
         k = f"{kind}|{key}"
@@ -158,6 +164,7 @@ class Watch:
             q = {v: r for v, r in at.items() if not self.odd.get((c, v)) and (r[3] or 0) >= MIN_SIDE}
             if len(q) < 2: continue
             sell, buy = max(q, key=lambda v: q[v][0]), min(q, key=lambda v: q[v][1]); g = q[sell][0] / q[buy][1] - 1
+            if g >= 1: continue                               # double the price is another coin, not a gap
             s = self.stat.setdefault(c, {"n": 0, "over": [0] * len(LEVELS), "max": 0.0, "pairs": {}, "fund": {}}); s["n"] += 1
             for i, l in enumerate(LEVELS): s["over"][i] += g >= l
             if g > s["max"]: s["max"], s["at"], s["max_pair"] = g, iso(m), f"{buy}>{sell}"

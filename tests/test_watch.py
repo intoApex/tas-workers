@@ -86,6 +86,11 @@ m, a = quiet(w, m, 1, at=hi); m, b = quiet(w, m, 1, at=hi); check("a gap between
 m, _ = quiet(w, m, 1); m, c = quiet(w, m, 3, at=hi); check("the same gap isn't counted again for six hours", c == [], c)
 
 w = fresh(); m, e = quiet(w, D0, 5, at={("okx", "C9"): 700.0}); check("another coin under the same ticker is left out, not a gap", e == [] and w.odd[("C9", "okx")] and w.hist["C9"][-1] == 100.0, (e, w.odd.get(("C9", "okx"))))
+w9 = w; t = table(at={("okx", "C9"): 700.0}); t["okx"]["C9"][3] = 9e9; w = fresh(); e = w.minute(D0, t, SP, CH) + w.minute(D0 + 1, t, SP, CH); check("also when it is the one that trades most: three exchanges with one price belong together", e == [] and w.odd[("C9", "okx")] == 60 and not w.odd[("C9", "gate")], (e, w.odd.get(("C9", "okx"))))
+two = {v: ({**x, "ONLY2": [p * .999, p * 1.001, 0, q]} if v in ("okx", "gate") else x) for (v, x), (p, q) in zip(table().items(), ((0, 0), (0, 0), (26.0, 5e6), (28.1, 2e6)))}; w = fresh(); e = w.minute(D0, two, SP, CH) + w.minute(D0 + 1, two, SP, CH); check("two exchanges that never agreed: the one that trades more is in, no gap", e == [] and not w.odd[("ONLY2", "okx")] and w.odd[("ONLY2", "gate")], e)
+w = fresh(); quiet(w, D0, 3); t = table(at={("okx", "C9"): 700.0}); e = w.minute(D0 + 3, t, SP, CH) + w.minute(D0 + 4, t, SP, CH); check("double the price or half of it is never a gap", [x for x in e if x["kind"] == "gap"] == [] and w.odd[("C9", "okx")] == 60, e)
+w = fresh(); w.minute(D0, table(), SP, CH); w.events["x"] = {"id": "x", "kind": "gap", "coin": "C9", "minute": D0, "path": {}}; watch.save(tmp + "/data/open/x.json", w.events["x"]); w.odd[("C9", "okx")] = 0; w.keep(); st = json.load(open(tmp + "/data/state.json")); del st["rule"]; watch.save(tmp + "/data/state.json", st); w = watch.Watch(LINKS); check("a state from before this rule is judged again, its gaps are dropped, the rest is kept", w.odd == {} and w.events == {} and w.seen and w.stat == {}, (len(w.odd), list(w.events)))
+shutil.rmtree(tmp, ignore_errors=True); w = w9
 m, _ = quiet(w, m, 61); check("and comes in once it has been at the same price for an hour", not w.odd[("C9", "okx")])
 
 w = fresh(); m, _ = quiet(w, D0, 70); e = []
