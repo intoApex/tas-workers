@@ -31,6 +31,14 @@ how the numbers on the site are produced.
 - **Public data only**, through public or official endpoints, at a polite rate.
 - Every published number keeps the date it was measured and the source it came from.
 
+## AI contest, round two: US stocks
+
+Six AI models each write one set of trading rules from the same prompt. `stock-league/run.py` (service `stock-league`) runs every file exactly
+as it was written, with $2,000 of paper money for 30 days, on the daily prices of Binance's futures on US stocks, and publishes
+https://workers.tradingagentstack.com/stock-league/us-stocks.json. A decision is written down before the price it trades at exists. The files
+were written by AI models, so the container has no network, no keys and a read-only disk. Prompt, answers and rules:
+https://tradingagentstack.com/ai-league/
+
 ## Strategy ideas (since 2026-12-17)
 
 Each strategy idea gets a card in `ideas/cards/<id>.json` before it gets a bot: what it is, why it should exist and who

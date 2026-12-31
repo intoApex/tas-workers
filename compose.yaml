@@ -199,6 +199,33 @@ services:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
 
+  # AI contest, round two (stock-league/run.py, 2026-12-31): six sets of trading rules written by AI models, $2,000 of paper money each, on the
+  # daily prices of Binance's futures on US stocks. Runs files an AI wrote, so: no network, no keys, a read-only disk, each call its own
+  # process with little time and memory. Reads one public folder, writes one: /stock-league/us-stocks.json.
+  stock-league:
+    image: freqtradeorg/freqtrade:2026.10
+    restart: unless-stopped
+    user: "0:0"
+    entrypoint: ["python", "-u", "/app/run.py"]
+    network_mode: none
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    volumes:
+      - ./stock-league:/app:ro
+      - /srv/tas/public/market/stocks:/market:ro
+      - /srv/tas/public/stock-league:/public/stock-league
+    environment:
+      PYTHONUSERBASE: /home/ftuser/.local
+      PYTHONDONTWRITEBYTECODE: "1"
+    mem_limit: 1500m
+    cpus: 0.5
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
   # The watcher (watch/watch.py, 2026-12-31): the futures of Binance, Bybit, OKX, Hyperliquid, trade.xyz, Bitget and Gate, Binance's spot
   # pairs and the pool prices of wrapped coins and dollars every minute, kept raw; and every event (a coin moving by itself, a gap between exchanges,
   # a wrapped coin off its value, an exchange's notice) followed for a week on every exchange. The Lab replays one coin on one exchange;
