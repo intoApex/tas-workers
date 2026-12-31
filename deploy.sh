@@ -105,6 +105,8 @@ fi
 # written once after the day has ended. It stops at once when nothing is missing and works for at most four minutes a start, so
 # the first run, which reads back to June 2026, takes several of these ten-minute rounds. Binance's futures API refuses US servers.
 if [ "$(date -u +%H%M)" -ge 0010 ]; then timeout 400 python3 market/futures_daily.py >>"$DATA/market.log" 2>&1; tail -c 200000 "$DATA/market.log" > "$DATA/market.log.new" && mv "$DATA/market.log.new" "$DATA/market.log"; fi
+# The same for Binance's futures on stocks, funds, metals and energy (2026-12-31), in $PUBLIC/market/stocks/: two minutes a start at most.
+if [ "$(date -u +%H%M)" -ge 0010 ]; then MARKET_KIND=TRADIFI_PERPETUAL MARKET_DATA="$DATA/market-stocks" MARKET_PUBLIC="$PUBLIC/market/stocks" MARKET_BUDGET=120 timeout 200 python3 market/futures_daily.py >"$DATA/market-stocks.log" 2>&1; fi
 
 # Start the site's "Data tracks" workflow as soon as the day's lab results are in (2026-11-23). GitHub starts its 01:17 UTC
 # schedule six to seven hours late, so the leverage board reached the site five hours after it finished.
