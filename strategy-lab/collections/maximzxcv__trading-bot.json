@@ -1,0 +1,13 @@
+{
+ "repo": "maximzxcv/trading-bot",
+ "commit": "972957c3581cbc9443699e3dd9cc4e761c10f4b2",
+ "folders": [
+  ""
+ ],
+ "extra": [],
+ "board": "both",
+ "priority": 2,
+ "added": "2026-12-31",
+ "why": "2 strategies the Lab didn't have (2 spot, 0 leverage), 0 stars, updated ",
+ "found_by": "find_collections.py"
+}
