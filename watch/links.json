@@ -2,7 +2,7 @@
  "about": "Coins that should be worth the same as something else. 'spot': Binance spot pairs against 1 dollar or against another coin. 'chain': a token on a chain, priced from its pools by DefiLlama, against a dollar, or against the coin it wraps. rate 1 means one for one; 'own' means it earns, so its own ratio of the last day is the measure.",
  "spot": [
   {"name": "USDC", "of": "$"}, {"name": "FDUSD", "of": "$"}, {"name": "USDE", "of": "$"}, {"name": "USD1", "of": "$"}, {"name": "TUSD", "of": "$"}, {"name": "USDP", "of": "$"},
-  {"name": "RLUSD", "of": "$"}, {"name": "XUSD", "of": "$"}, {"name": "BFUSD", "of": "$"}, {"name": "WBTC", "of": "BTC"}, {"name": "WBETH", "of": "ETH", "rate": "own"}, {"name": "BNSOL", "of": "SOL", "rate": "own"}],
+  {"name": "PAXG", "of": "XAU", "rate": "own"}, {"name": "XAUT", "of": "XAU", "rate": "own"}, {"name": "RLUSD", "of": "$"}, {"name": "XUSD", "of": "$"}, {"name": "BFUSD", "of": "$"}, {"name": "WBTC", "of": "BTC"}, {"name": "WBETH", "of": "ETH", "rate": "own"}, {"name": "BNSOL", "of": "SOL", "rate": "own"}],
  "chain": [
   {"name": "WTAO", "of": "TAO", "id": "ethereum:0x77E06c9eCCf2E797fd462A92B6D7642EF85b0A44"},
   {"name": "WBTC", "of": "BTC", "id": "ethereum:0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599"},

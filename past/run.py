@@ -12,7 +12,7 @@ now = lambda: dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 def status(job, line):
     S[job] = {"at": now(), "is": line}; print(now(), line, flush=True); os.makedirs(PUB, exist_ok=True)
-    with open(os.path.join(PUB, f"status.json.{job}.tmp"), "w") as f: json.dump(S, f)
+    with open(os.path.join(PUB, f"status.json.{job}.tmp".replace(" ", "-")), "w") as f: json.dump(S, f)
     os.replace(f.name, os.path.join(PUB, "status.json"))
 
 
@@ -30,6 +30,6 @@ def job(name, f):
 
 
 if __name__ == "__main__":
-    jobs = {"moves": lambda s: moves.run(s, stop, wait=labs_are_running), **{n: (lambda s, n=n: funding.run(n, s, stop)) for n in funding.EXCHANGES}}
+    jobs = {"moves": lambda s: moves.run(s, stop, wait=labs_are_running), **{"funding " + g[0]: (lambda s, g=g: [funding.run(n, s, stop) for n in g]) for g in funding.ONE_AFTER_THE_OTHER}}
     with cf.ThreadPoolExecutor(len(jobs)) as pool: list(pool.map(lambda k: job(k, jobs[k]), jobs))
     print("new code on disk: restarting", flush=True)

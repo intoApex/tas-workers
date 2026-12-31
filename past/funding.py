@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""What holders of every future paid, and its daily prices, as far back as each exchange gives them (2026-12-31): Bybit, Gate and Hyperliquid.
-Binance's are published as files and kept by market/futures_daily.py. With these, a trade that is short on one exchange and long on another can be
-tested on years instead of waiting for them. From December 31, 2026 on the watcher (watch/) records all six exchanges by the minute.
+"""What holders of every future paid, and its daily prices, as far back as each exchange gives them (2026-12-31): Bybit, Gate, Hyperliquid
+and trade.xyz, Hyperliquid's market for stocks, metals and energy. Binance's are published as files and kept by market/futures_daily.py. With these, a trade that is short on one exchange and long on another can be
+tested on years instead of waiting for them. From December 31, 2026 on the watcher (watch/) records them all by the minute.
 
   /data/<exchange>/<coin>.json                 {"paid": [[ms, rate]], "days": {day: [open, high, low, close, dollars]}, "at"}
   /public/past/funding-<exchange>.json.gz      {"exchange", "note", "coins": {coin: {"from": day, "paid": [...], "open": [...], "dollars": [...]}}}
@@ -70,8 +70,8 @@ class Gate:
 
 
 class Hyperliquid:
-    U = "https://api.hyperliquid.xyz/info"
-    def coins(s): return [x["name"] for x in ask(s.U, {"type": "meta"}, 1)["universe"]]
+    U, DEX = "https://api.hyperliquid.xyz/info", {}
+    def coins(s): return [x["name"] for x in ask(s.U, {"type": "meta", **s.DEX}, 1)["universe"]]
     def paid(s, c, since):
         out = []
         while True:                                              # oldest first, 500 at a time; one every eight seconds stays far below the limit that the other jobs on this server share
@@ -83,7 +83,11 @@ class Hyperliquid:
         return {iso(int(x["t"])): [float(x["o"]), float(x["h"]), float(x["l"]), float(x["c"]), round(float(x["v"]) * float(x["c"]))] for x in L}
 
 
-EXCHANGES = {"bybit": Bybit, "gate": Gate, "hyperliquid": Hyperliquid}
+class TradeXyz(Hyperliquid): DEX = {"dex": "xyz"}                # its names are xyz:NVDA, xyz:GOLD
+
+
+EXCHANGES = {"bybit": Bybit, "gate": Gate, "hyperliquid": Hyperliquid, "tradexyz": TradeXyz}
+ONE_AFTER_THE_OTHER = [["bybit"], ["gate"], ["hyperliquid", "tradexyz"]]      # the last two are the same server and share its limit
 
 
 def load(path, default=None):
@@ -121,7 +125,7 @@ def run(name, status, stop=lambda: False, max_age=6.5 * 86400):
     x = EXCHANGES[name](); new = 0; bad = []; coins = x.coins()
     for n, c in enumerate(coins):
         if stop(): return 1
-        p = os.path.join(DATA, name, c.replace("/", "_") + ".json"); old = load(p) or {"paid": [], "days": {}}
+        p = os.path.join(DATA, name, c.replace("/", "_").replace(":", "_") + ".json"); old = load(p) or {"paid": [], "days": {}}
         if time.time() - old.get("at", 0) < max_age: continue
         try:
             paid = old["paid"] + x.paid(c, old["paid"][-1][0] if old["paid"] else 0); days = {**old["days"], **x.days(c)}

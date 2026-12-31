@@ -173,15 +173,16 @@ what is missing. The summary counts the copies and the bots ready (`minute_by_mi
 
 Tests: `python3 tests/test_lab_checks.py`, `python3 tests/test_lab_refusals.py`, `python3 tests/test_lab_copy_ready.py`.
 
-## Six exchanges by the minute, and what happens after an event (since 2026-12-31)
+## Seven markets by the minute, and what happens after an event (since 2026-12-31)
 
 The Strategy Lab replays bots that trade one coin on one exchange from its candles. Three kinds of strategy never fit in there:
 funding collected between two exchanges, price gaps between exchanges, and acting on events (a delisting notice, a theft, a wrapped
-coin that breaks from the real one). Nobody sells yesterday's prices of six exchanges, so `watch/` keeps them from now on.
+coin that breaks from the real one). Nobody sells yesterday's prices of seven markets, so `watch/` keeps them from now on.
 
-- **`watch/watch.py`** (service `watch`): every minute the best bid and ask, funding and trading of every USDT future at Binance,
-  Bybit, OKX, Hyperliquid, Bitget and Gate, Binance's spot pairs, and the pool prices of wrapped coins and dollars
-  (`watch/links.json`, through DefiLlama). About 13 requests a minute in all, one or two per exchange (`watch/venues.py`).
+- **`watch/watch.py`** (service `watch`): every minute the best bid and ask, funding and trading of every dollar future at Binance,
+  Bybit, OKX, Hyperliquid, trade.xyz (Hyperliquid's market for stocks, metals and energy), Bitget and Gate, Binance's spot pairs,
+  and the pool prices of wrapped coins and dollars (`watch/links.json`, through DefiLlama). About 14 requests a minute in all, one
+  or two per exchange (`watch/venues.py`).
 - **Events:** a coin that moves 5% or more against the others within 15 minutes; 1% or more between two exchanges, two minutes in a
   row; a wrapped coin or a dollar 2% off, three minutes in a row; an exchange's notice (listing, delisting, tag, new or ending
   future: Binance's own Telegram channel, Bybit's and OKX's announcement endpoints, `watch/notices.py`); a new future; an end date.
@@ -193,7 +194,7 @@ coin that breaks from the real one). Nobody sells yesterday's prices of six exch
 
 `past/` (service `past`) asks the same questions of the past, as far as it is on record: **`past/moves.py`** finds every sudden move
 of a single coin since 2021 in Binance's public 5-minute files, coins it has since taken off included, with what came after;
-**`past/funding.py`** reads what holders paid, and daily prices, at Bybit, Gate and Hyperliquid. The first run takes about a day at a
+**`past/funding.py`** reads what holders paid, and daily prices, at Bybit, Gate, Hyperliquid and trade.xyz. The first run takes about a day at a
 polite pace, later ones a few minutes a week. Published: `past/status.json`, `past/moves/<month>.json.gz`, `past/funding-<exchange>.json.gz`.
 
 Neither knows a strategy or trades anything. Tests, no network: `python3 tests/test_watch.py`, `python3 tests/test_past.py`.
@@ -207,7 +208,7 @@ none of them is ever deleted:
   2026-12-03; packed to `.jsonl.gz` after 30 days, about 140 KB a day per lab) and Hyperliquid for its busiest markets
   (`hl-recorder/costs/`, since 2026-12-09).
 - **Hyperliquid's 1-minute candles:** its API only serves the most recent ones (`hl-recorder/`, since 2026-12-06).
-- **Prices of six exchanges by the minute** (`watch/raw/<day>/`, since 2026-12-31).
+- **Prices of seven markets by the minute** (`watch/raw/<day>/`, since 2026-12-31).
 - **Fills of the live paper copies** (`runner/<bot>/events.jsonl`).
 - **Who was on the copy-trading lists each day**, including the ones that vanished later: OKX, Hyperliquid, Polymarket, and Bybit
   (`bybit-traders/days/<day>.json.gz`, since 2026-12-22; before that only the traders we still follow).

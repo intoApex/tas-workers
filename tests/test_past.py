@@ -57,7 +57,7 @@ H = 3_600_000; NOW = int(time.time() * 1000) // (8 * H) * 8 * H; PAID = {NOW - i
 def ask(url, body=None, pause=0, tries=6):
     asked.append((url, body)); u = urllib.parse.urlparse(url); q = {k: x[0] for k, x in urllib.parse.parse_qs(u.query).items()}; T = sorted(PAID)
     if body:
-        if body["type"] == "meta": return {"universe": [{"name": "BTC"}, {"name": "OLD", "isDelisted": True}]}
+        if body["type"] == "meta": return {"universe": [{"name": "xyz:NVDA"}] if body.get("dex") == "xyz" else [{"name": "BTC"}, {"name": "OLD", "isDelisted": True}]}
         if body["type"] == "fundingHistory": return [{"time": t + 27, "fundingRate": str(PAID[t])} for t in T if t + 27 >= body["startTime"]][:500]
         return [{"t": NOW // funding.DAY * funding.DAY - i * funding.DAY, "o": "1", "h": "2", "l": "0.5", "c": "2", "v": "10"} for i in range(3)]
     if u.path.endswith("instruments-info"): return {"result": {"list": [{"symbol": "BTCUSDT", "contractType": "LinearPerpetual"}, {"symbol": "BTC-26MAR27", "contractType": "LinearFutures"}, {"symbol": "GONEUSDT", "contractType": "LinearPerpetual"}], "nextPageCursor": ""}}
@@ -69,7 +69,7 @@ def ask(url, body=None, pause=0, tries=6):
     if u.path.endswith("candlesticks"): return [{"t": NOW // funding.DAY * 86400 - i * 86400, "o": "1", "h": "2", "l": "0.5", "c": "1.5", "sum": "700.4"} for i in range(4)]
     raise AssertionError(url)
 funding.ask = ask; want = [[t, PAID[t]] for t in sorted(PAID)]
-for name, coin, shift in (("bybit", "BTCUSDT", 0), ("gate", "BTC_USDT", 0), ("hyperliquid", "BTC", 27)):
+for name, coin, shift in (("bybit", "BTCUSDT", 0), ("gate", "BTC_USDT", 0), ("hyperliquid", "BTC", 27), ("tradexyz", "xyz_NVDA", 27)):
     said.clear(); funding.run(name, said.append); p = f"{tmp}/data/{name}/{coin}.json"; got = json.load(open(p)); check(f"{name}: every payment, over several answers, once and in order", got["paid"] == [[t + shift, x] for t, x in want] and len(got["days"]) >= 3, (len(got["paid"]), len(want)))
     n = len(asked); funding.run(name, said.append); check(f"{name}: read again only after six days", len(asked) == n + 1, len(asked) - n)
     got["at"] = 0; got["paid"] = got["paid"][:-5]; json.dump(got, open(p, "w")); funding.run(name, said.append); check(f"{name}: then only what is new", json.load(open(p))["paid"] == [[t + shift, x] for t, x in want])

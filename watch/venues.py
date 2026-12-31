@@ -1,6 +1,7 @@
 """How each exchange is read: one request (two at Binance and OKX) gives the best bid and ask, the funding rate and the day's trading of every
 future in dollars. Public, documented endpoints only, no keys. Every reader returns {coin: [bid, ask, funding a day, dollars traded a day]},
-prices per single coin, so that 1000PEPE at Binance, kPEPE at Hyperliquid and PEPE at OKX can be compared."""
+prices per single coin, so that 1000PEPE at Binance, kPEPE at Hyperliquid and PEPE at OKX can be compared. Stocks, metals and energy are in there
+too: at Binance and the others as futures like any coin, at Hyperliquid on trade.xyz, the market where they trade there."""
 import json, re, urllib.request
 
 UA = {"User-Agent": "TradingAgentStack-workers/1.0 (+https://tradingagentstack.com/about/; public data)", "Accept": "application/json"}
@@ -33,7 +34,15 @@ def num(x):
 def row(out, base, bid, ask, fund_day, vol, kilo=False):
     bid, ask = num(bid), num(ask)
     if not bid or not ask or bid <= 0 or ask < bid * 0.999: return         # nobody on one side, or a broken line
-    c, m = coin_of(base, kilo); out[c] = [bid / m, ask / m, fund_day, vol]
+    c, m = coin_of(base, kilo)
+    if m == 1: out[c] = [bid, ask, fund_day, vol]
+    else: out.setdefault("\0", {})[base] = (c, [bid / m, ask / m, fund_day, vol])
+
+
+def table(out):
+    """1000CAT is a cat coin and CAT is Caterpillar: where an exchange has both, the thousand keeps its own name."""
+    for base, (c, r) in out.pop("\0", {}).items(): out[base if c in out else c] = r
+    return out
 
 
 def binance(slow):
@@ -43,7 +52,7 @@ def binance(slow):
         s = r["symbol"]
         if s in slow["live"]:
             f = rate.get(s); row(out, s[:-4], r["bidPrice"], r["askPrice"], None if f is None else f * 24 / slow["hours"].get(s, 8), slow["vol"].get(s))
-    return out
+    return table(out)
 
 
 def binance_slow():
@@ -60,7 +69,7 @@ def bybit(slow):
         s = r["symbol"]
         if s.endswith("USDT") and "-" not in s:
             f = num(r.get("fundingRate")); row(out, s[:-4], r.get("bid1Price"), r.get("ask1Price"), None if f is None else f * 24 / (num(r.get("fundingIntervalHour")) or slow["hours"].get(s, 8)), num(r.get("turnover24h")))
-    return out
+    return table(out)
 
 
 def bybit_slow():
@@ -82,16 +91,22 @@ def okx(slow):
     for r in get(OKX + "market/tickers?instType=SWAP")["data"]:
         s = r["instId"]
         if s.endswith("-USDT-SWAP"): v, p = num(r.get("volCcy24h")), num(r.get("last")); row(out, s[:-10], r.get("bidPx"), r.get("askPx"), rate.get(s), v * p if v and p else None)
-    return out
+    return table(out)
 
 
-def hyperliquid(slow):
-    meta, ctx = get(HL, {"type": "metaAndAssetCtxs"}); out = {}
+XYZ_NAMES = {"GOLD": "XAU", "SILVER": "XAG", "PLATINUM": "XPT", "PALLADIUM": "XPD", "BRENTOIL": "BZ"}      # what the other exchanges call them
+
+
+def hyperliquid(slow, dex=None):
+    meta, ctx = get(HL, {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}); out = {}
     for u, c in zip(meta["universe"], ctx):
         p = c.get("impactPxs")                       # what a $6,000 order gets ($20,000 for Bitcoin and Ether), better than the first line of the book
         if u.get("isDelisted") or not p: continue
-        f = num(c.get("funding")); row(out, u["name"], p[0], p[1], None if f is None else f * 24, num(c.get("dayNtlVlm")), kilo=True)
-    return out
+        n = u["name"].split(":")[-1]; f = num(c.get("funding")); row(out, XYZ_NAMES.get(n, n) if dex else n, p[0], p[1], None if f is None else f * 24, num(c.get("dayNtlVlm")), kilo=not dex)
+    return table(out)
+
+
+def tradexyz(slow): return hyperliquid(slow, "xyz")
 
 
 def bitget(slow):
@@ -99,7 +114,7 @@ def bitget(slow):
     for r in get(BITGET + "tickers?productType=USDT-FUTURES")["data"]:
         s = r["symbol"]
         if s.endswith("USDT"): f = num(r.get("fundingRate")); row(out, s[:-4], r.get("bidPr"), r.get("askPr"), None if f is None else f * 24 / slow["hours"].get(s, 8), num(r.get("quoteVolume")) or num(r.get("usdtVolume")))
-    return out
+    return table(out)
 
 
 def bitget_slow():
@@ -113,7 +128,7 @@ def gate(slow):
     for r in get(GATE + "tickers"):
         s = r["contract"]
         if s.endswith("_USDT"): f = num(r.get("funding_rate")); row(out, s[:-5], r.get("highest_bid"), r.get("lowest_ask"), None if f is None else f * 24 / slow["hours"].get(s, 8), num(r.get("volume_24h_quote")) or num(r.get("volume_24h_settle")))
-    return out
+    return table(out)
 
 
 def gate_slow():
@@ -126,9 +141,9 @@ def binance_spot(slow):
     out = {}
     for r in get(SPOT + "ticker/bookTicker"):
         if r["symbol"].endswith("USDT"): row(out, r["symbol"][:-4], r["bidPrice"], r["askPrice"], None, None)
-    return out
+    return table(out)
 
 
-FUTURES = {"binance": (binance, binance_slow), "bybit": (bybit, bybit_slow), "okx": (okx, None), "hyperliquid": (hyperliquid, None), "bitget": (bitget, bitget_slow), "gate": (gate, gate_slow)}
+FUTURES = {"binance": (binance, binance_slow), "bybit": (bybit, bybit_slow), "okx": (okx, None), "hyperliquid": (hyperliquid, None), "trade.xyz": (tradexyz, None), "bitget": (bitget, bitget_slow), "gate": (gate, gate_slow)}
 SPOTS = {"binance-spot": (binance_spot, None)}
 EMPTY = {"live": set(), "hours": {}, "vol": {}, "ends": {}, "since": {}}

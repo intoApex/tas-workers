@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""The watcher (2026-12-31): the futures of six exchanges every minute, and every event followed for a week.
+"""The watcher (2026-12-31): the futures of seven markets every minute, and every event followed for a week.
 
 Why: the Strategy Lab replays bots that trade one coin on one exchange from its candles. Three kinds of strategy never fit in there: collecting
 funding between two exchanges, price gaps between exchanges, and acting on events (a delisting notice, a hack, a wrapped coin that breaks from
-the real one). None of them can be tested afterwards: nobody sells yesterday's order books of six exchanges, and the minute a piece of
+the real one). None of them can be tested afterwards: nobody sells yesterday's order books of seven markets, and the minute a piece of
 news became public is gone once it is past. So this keeps it, from now on, and measures what each event did to the price on every exchange.
 
 Every minute, one or two requests per exchange (venues.py):
-  prices     best bid and ask, funding and trading of every USDT future at Binance, Bybit, OKX, Hyperliquid, Bitget and Gate, Binance's spot
-             pairs, and the pool price of wrapped coins and dollars on chains (links.json, from DefiLlama). Kept raw, two files an hour.
+  prices     best bid and ask, funding and trading of every dollar future at Binance, Bybit, OKX, Hyperliquid, trade.xyz (Hyperliquid's market
+             for stocks, metals and energy), Bitget and Gate, Binance's spot pairs, and the pool price of wrapped coins and dollars on chains (links.json, from DefiLlama). Kept raw, two files an hour.
   gaps       for every coin with two or more exchanges: the best price to sell at against the best price to buy at. Counted per day and coin.
   events     alone       a coin moved 5% or more against the other coins within 15 minutes
              gap         1% or more between two exchanges for two minutes in a row

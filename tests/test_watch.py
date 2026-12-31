@@ -23,19 +23,22 @@ ANSWERS = {
  venues.OKX + "public/funding-rate?instId=ANY": {"data": [{"instId": "BTC-USDT-SWAP", "fundingRate": "0.0002", "fundingTime": "0", "nextFundingTime": str(H8)}, {"instId": "PEPE-USDT-SWAP", "fundingRate": "0.0001", "fundingTime": str(10 ** 12), "nextFundingTime": str(10 ** 12 + H8 // 4)}]},
  venues.OKX + "market/tickers?instType=SWAP": {"data": [{"instId": "BTC-USDT-SWAP", "bidPx": "99999", "askPx": "100000", "volCcy24h": "50000", "last": "100000"}, {"instId": "PEPE-USDT-SWAP", "bidPx": "0.0000100", "askPx": "0.0000101", "volCcy24h": "1e12", "last": "0.00001"}, {"instId": "BTC-USD-SWAP", "bidPx": "1", "askPx": "1", "volCcy24h": "1", "last": "1"}]},
  venues.HL: [{"universe": [{"name": "BTC"}, {"name": "kPEPE"}, {"name": "GONE", "isDelisted": True}, {"name": "EMPTY"}]}, [{"impactPxs": ["100001", "100004"], "funding": "0.0000125", "dayNtlVlm": "3e9"}, {"impactPxs": ["0.0100", "0.0101"], "funding": "-0.0001", "dayNtlVlm": "5e7"}, {"impactPxs": ["1", "1"], "funding": "0"}, {"impactPxs": None, "funding": "0"}]],
+ "xyz": [{"universe": [{"name": "xyz:NVDA"}, {"name": "xyz:GOLD"}, {"name": "xyz:BTC"}]}, [{"impactPxs": ["180", "180.1"], "funding": "0.00001", "dayNtlVlm": "4e8"}, {"impactPxs": ["4400", "4401"], "funding": "0.00002", "dayNtlVlm": "2e8"}, {"impactPxs": ["100000", "100004"], "funding": "0.0000125", "dayNtlVlm": "2e9"}]],
  venues.BITGET + "tickers?productType=USDT-FUTURES": {"data": [{"symbol": "BTCUSDT", "bidPr": "100000", "askPr": "100001", "fundingRate": "0.0001", "quoteVolume": "4e9"}]},
  venues.BITGET + "contracts?productType=USDT-FUTURES": {"data": [{"symbol": "BTCUSDT", "fundInterval": "8", "offTime": "-1", "launchTime": ""}, {"symbol": "OLDUSDT", "fundInterval": "8", "offTime": "1798700400000", "launchTime": "17"}]},
  venues.GATE + "tickers": [{"contract": "BTC_USDT", "highest_bid": "100000", "lowest_ask": "100002", "funding_rate": "0.0001", "volume_24h_quote": "2e9"}],
  venues.GATE + "contracts": [{"name": "BTC_USDT", "funding_interval": 28800, "in_delisting": False, "launch_time": 1600000000}, {"name": "OLD_USDT", "funding_interval": 14400, "in_delisting": True, "create_time": 1600000000}],
  venues.SPOT + "ticker/bookTicker": [{"symbol": "BTCUSDT", "bidPrice": "100000", "askPrice": "100001"}, {"symbol": "BTCUSDC", "bidPrice": "1", "askPrice": "1"}]}
-venues.get = lambda url, body=None, timeout=20, text=False: copy.deepcopy(ANSWERS[url])
+venues.get = lambda url, body=None, timeout=20, text=False: copy.deepcopy(ANSWERS["xyz" if body and body.get("dex") == "xyz" else url])
 near = lambda a, b: abs(a - b) <= 1e-9 * max(1, abs(b))
 T, S = {}, {}
 for v, (f, sl) in venues.FUTURES.items(): S[v] = {**venues.EMPTY, **(sl() if sl else {})}; T[v] = f(S[v])
 check("every exchange gives Bitcoin with a bid, an ask, funding a day and dollars traded", all(t["BTC"][0] > 99000 and t["BTC"][1] >= t["BTC"][0] and t["BTC"][2] and t["BTC"][3] > 1e9 for t in T.values()), T)
 check("funding is a day's worth whatever the exchange's own interval", near(T["binance"]["BTC"][2], 0.0003) and near(T["binance"]["PEPE"][2], -0.012) and near(T["bybit"]["PEPE"][2], -0.006) and near(T["okx"]["PEPE"][2], 0.0012) and near(T["hyperliquid"]["BTC"][2], 0.0003), {v: {c: r[2] for c, r in t.items()} for v, t in T.items()})
 check("1000PEPE, kPEPE and PEPE are one coin at one price", all(near(T[v]["PEPE"][0], 1e-5) for v in ("binance", "bybit", "okx", "hyperliquid")), {v: t.get("PEPE") for v, t in T.items()})
-check("dated futures, coin-margined ones, delisted ones and empty books are left out", all(set(t) <= {"BTC", "PEPE"} for t in T.values()), {v: list(t) for v, t in T.items()})
+check("dated futures, coin-margined ones, delisted ones and empty books are left out", all(set(t) <= {"BTC", "PEPE"} for v, t in T.items() if v != "trade.xyz"), {v: list(t) for v, t in T.items()})
+check("stocks and metals of trade.xyz under the names the others use", set(T["trade.xyz"]) == {"BTC", "NVDA", "XAU"} and near(T["trade.xyz"]["XAU"][2], 0.00048), T["trade.xyz"])
+o = {}; [venues.row(o, b, x, x * 1.001, 0, 1) for b, x in (("1000CAT", 5.0), ("CAT", 700.0), ("1000PEPE", 0.01))]; o = venues.table(o); check("a cat coin and Caterpillar on one exchange stay two", set(o) == {"CAT", "1000CAT", "PEPE"} and o["CAT"][0] == 700 and near(o["1000CAT"][0], 0.005), o)
 check("end dates are read where an exchange gives them", "PEPE" in S["binance"]["ends"] and "BTC" not in S["binance"]["ends"] and all("OLD" in S[v]["ends"] for v in ("bybit", "bitget", "gate")), {v: s["ends"] for v, s in S.items()})
 check("only spot pairs against USDT", list(venues.binance_spot(None)) == ["BTC"])
 
@@ -131,7 +134,7 @@ NOTICES = {notices.TELEGRAM: page, venues.BYBIT + "announcements/index?locale=en
 def net(url, body=None, timeout=20, text=False):
     if url.startswith("https://coins.llama.fi"): return {"coins": {L["chain"][1]["id"].lower(): {"symbol": "WBTC", "price": 100000.0, "timestamp": T0[0]}}}
     if "bitget" in url and rounds: raise OSError("refused")
-    return copy.deepcopy({**ANSWERS, **NOTICES}[url])
+    return copy.deepcopy({**ANSWERS, **NOTICES}["xyz" if body and body.get("dex") == "xyz" else url])
 def sleep(x):
     rounds.append(x); T0[0] += 60
     if len(rounds) == 1: NOTICES[venues.OKX + "support/announcements?page=1"]["data"][0]["details"].append({"title": "OKX will list BTC (Bitcoin) for spot trading", "url": "o2", "pTime": str(int(T0[0] * 1000))})
@@ -140,6 +143,6 @@ venues.get = notices.get = net; real = watch.time; watch.time = type("T", (), {"
 try: watch.main()
 except KeyboardInterrupt: pass
 watch.time = real; st = json.load(open(tmp + "/public/status.json")); ev = json.load(open(tmp + "/public/events.json"))["events"]
-check("eleven rounds: every exchange answered, one that refuses is counted and left out", all(st["exchanges"][v].get("ok") for v in venues.FUTURES) and st["exchanges"]["bitget"]["failed"] == 10 and "refused" in st["exchanges"]["bitget"]["why"] and st["coins"] == 2, st)
+check("eleven rounds: every exchange answered, one that refuses is counted and left out", all(st["exchanges"][v].get("ok") for v in venues.FUTURES) and st["exchanges"]["bitget"]["failed"] == 10 and "refused" in st["exchanges"]["bitget"]["why"] and st["coins"] == 4, st)
 check("a notice that comes while we watch is an event with its follow-up", [(e["coin"], e["what"], e["exchange"]) for e in ev if e["kind"] == "notice"] == [("BTC", "listing", "okx")] and list([e for e in ev if e["kind"] == "notice"][0]["path"]) == ["0", "1", "2", "3", "5"] and [e for e in ev if e["kind"] == "notice"][0]["path"]["0"]["late"] == 0, ev)
 shutil.rmtree(tmp, ignore_errors=True); sys.exit(0 if ok else 1)
