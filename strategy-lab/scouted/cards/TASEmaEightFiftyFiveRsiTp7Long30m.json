@@ -1,0 +1,23 @@
+{
+ "id": "TASEmaEightFiftyFiveRsiTp7Long30m",
+ "found": "2026-12-31",
+ "board": "spot",
+ "title": "EMA 8/55 cross with RSI < 70 and rising 5, out at +7% or the cross back, 30m, long only (Coinrule)",
+ "source": {
+  "kind": "blog",
+  "url": "https://medium.com/coinrule/ema-crossings-with-rsi-2b18ac431f27",
+  "author": "Coinrule (author not shown)",
+  "note": "Medium post with video: EMA8 crosses above EMA55, RSI < 70, RSI increased by 5; exit EMA55 crosses above EMA8 or +7%; live on 30m; 2h backtest 80 trades, +20.24%."
+ },
+ "rules": "Buy when EMA 8 crosses above EMA 55, RSI(14) < 70 and RSI up 5 points. Sell at +7% or when EMA 55 crosses back above EMA 8. Stop 2 ATR(14) under the signal close.",
+ "assumptions": [
+  "RSI length 14 (ours)",
+  "'RSI increased by 5' = 5 points over the last 3 candles (ours)",
+  "Exit cross on EMA 8, not EMA 5 (ours; the video says both)",
+  "Stop 2 ATR(14) under the signal close (ours; the rule has none)"
+ ],
+ "why": "A published no-code template with a stated test; faster than the 4h Coinrule rule built today and with a fixed 7% target.",
+ "timeframe": "30m",
+ "family": "momentum",
+ "expected_trades_30d": 60
+}

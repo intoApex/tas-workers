@@ -1,0 +1,23 @@
+{
+ "id": "TASDonchianEma144ChandelierLS4h",
+ "found": "2026-12-31",
+ "board": "futures",
+ "title": "Donchian 20 breakout with the 144 EMA, ratcheting 3 ATR chandelier stop, 4h, long and short (BTC Dynamic Volatility Trend)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://cn.tradingview.com/script/qiYGOp28",
+  "author": "author not shown on the page",
+  "note": "Open-source script; EMA 144 trend filter, Donchian 20 breakout, ATR chandelier exit, 4h recommended; claims 7,100%+ since 2017."
+ },
+ "rules": "Long: close above the 144 EMA and above the prior 20-candle high. Short: close below the 144 EMA and below the prior 20-candle low. Stop: chandelier (22-candle extreme -/+ 3 ATR(22)), ratcheting only. Exit also on a close back across the 144 EMA.",
+ "assumptions": [
+  "Chandelier length 22 and 3 ATR(22) (ours; the page gives no values)",
+  "'Trend reverses' = a close across the 144 EMA (ours)",
+  "1x leverage (ours)",
+  "The Lab's 20 coins instead of BTC alone"
+ ],
+ "why": "A viral claim (7,100%) on a simple trend system; 4h with EMA 144 differs from the 1h Donchian bot already running.",
+ "timeframe": "4h",
+ "family": "trend",
+ "expected_trades_30d": 40
+}

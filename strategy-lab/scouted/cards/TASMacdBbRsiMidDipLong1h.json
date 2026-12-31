@@ -1,0 +1,24 @@
+{
+ "id": "TASMacdBbRsiMidDipLong1h",
+ "found": "2026-12-31",
+ "board": "spot",
+ "title": "MACD cross under the Bollinger middle band with RSI < 50, out at RSI 70 or the upper band, 1h, long only (alorse)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://www.tradingview.com/script/6xo9yMmT-MACD-BB-RSI-Strategy-Alorse",
+  "author": "alorse",
+  "note": "Open-source script, Sep 15, 2021; entry and exit rules stated, values and stop left to the user."
+ },
+ "rules": "Buy: MACD line crosses above its signal, RSI < 50, close below the Bollinger middle band. Sell: RSI > 70 or a close above the upper band. Stop 2 ATR(14) under the signal close.",
+ "assumptions": [
+  "MACD 12/26/9 (ours)",
+  "Bollinger 20 and 2 (ours)",
+  "RSI length 14 (ours)",
+  "1h candles (ours)",
+  "Stop 2 ATR(14) under the signal close (ours)"
+ ],
+ "why": "A dip-buy with momentum turning, in the lower half of the bands; a different exit pair from the Bollinger and RSI bots already running.",
+ "timeframe": "1h",
+ "family": "mean_reversion",
+ "expected_trades_30d": 120
+}

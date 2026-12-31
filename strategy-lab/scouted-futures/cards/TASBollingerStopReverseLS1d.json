@@ -1,0 +1,24 @@
+{
+ "id": "TASBollingerStopReverseLS1d",
+ "found": "2026-12-31",
+ "board": "futures",
+ "title": "Bollinger 20/2 stop-and-reverse on OHLC4, daily, long and short (Bollinger Stop Strategy)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://in.tradingview.com/script/jCFatPh6-bollinger-stop-strategy",
+  "author": "author not shown on the page",
+  "note": "Open-source script; stop orders only, long above the upper band, short below the lower band, each closing the other; daily only; OHLC4 or HLCC4 suggested."
+ },
+ "rules": "Long on a daily close crossing above the upper band (closes a short); short on a close crossing below the lower band (closes a long). The opposite band is the stop.",
+ "assumptions": [
+  "Length 20 and 2 deviations (ours)",
+  "OHLC4 price (ours, from the page's two suggestions)",
+  "Daily close instead of intraday stop orders (ours)",
+  "1x leverage (ours)",
+  "USDT perpetuals instead of coin/fiat pairs"
+ ],
+ "why": "A band-break reversal on daily candles, the opposite of the band-fade bots already running.",
+ "timeframe": "1d",
+ "family": "breakout",
+ "expected_trades_30d": 25
+}

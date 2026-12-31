@@ -1,0 +1,23 @@
+{
+ "id": "TASSqueezeMomentumMa50LS1h",
+ "found": "2026-12-31",
+ "board": "futures",
+ "title": "Squeeze momentum crossing zero with the 50 SMA, out on a histogram colour change, 2 ATR stop, 1h, long and short (PickMyTrade)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://cn.tradingview.com/script/wudBLdSF-Squeeze-Momentum-Strategy-PickMyTrade",
+  "author": "PickMyTrade team",
+  "note": "Open-source script; defaults BB 20/2, KC 20/1.5, MA filter 50; entry on momentum crossing zero with the MA filter; exit tip: histogram colour change."
+ },
+ "rules": "Long: squeeze momentum crosses above 0 and close > SMA 50. Short: crosses below 0 and close < SMA 50. Exit long when momentum falls versus the candle before (colour change), short when it rises. Stop 2 ATR(14) from the signal close.",
+ "assumptions": [
+  "1h candles (ours, from the page's list)",
+  "Exit = the page's colour-change tip",
+  "Stop 2 ATR(14) from the signal close (ours)",
+  "1x leverage (ours)"
+ ],
+ "why": "The well-known LazyBear momentum used as a zero-cross trend entry with a fast exit; different from the squeeze-release bots already running.",
+ "timeframe": "1h",
+ "family": "momentum",
+ "expected_trades_30d": 150
+}

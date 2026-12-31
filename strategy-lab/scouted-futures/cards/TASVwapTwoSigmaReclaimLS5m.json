@@ -1,0 +1,23 @@
+{
+ "id": "TASVwapTwoSigmaReclaimLS5m",
+ "found": "2026-12-31",
+ "board": "futures",
+ "title": "Session VWAP 2-sigma band reclaim with a band-width filter, out at VWAP or after 3 opposite candles, 5m, long and short (FMZQuant)",
+ "source": {
+  "kind": "blog",
+  "url": "https://dev.to/fmzquant/vwap-deviation-band-and-volatility-filter-trading-strategy-2do1",
+  "author": "FMZQuant",
+  "note": "dev.to, Apr 17, 2025: daily VWAP, 2.0 SD bands, close-position strength 0.7, skip when 2 SD < 3 ATR(14), stop at the signal bar plus 20 points, exit at VWAP, safety exit after 3 opposing bars; 1m ETH futures."
+ },
+ "rules": "Long: candle opens below the lower 2-SD VWAP band, closes above it, close in the top 30% of the range; short mirrored at the upper band. Skip if 2 SD < 3 ATR(14). Stop beyond the signal candle (0.25 ATR buffer). Exit at VWAP or after 3 opposite candles.",
+ "assumptions": [
+  "5m candles instead of 1m (ours)",
+  "Session = UTC day (ours)",
+  "Stop buffer 0.25 ATR(14) instead of 20 ETH price points (ours)",
+  "1x leverage (ours)"
+ ],
+ "why": "A complete intraday mean-reversion template with every value stated; the Lab has no VWAP band-reclaim bot.",
+ "timeframe": "5m",
+ "family": "mean_reversion",
+ "expected_trades_30d": 150
+}

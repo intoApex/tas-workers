@@ -1,0 +1,23 @@
+{
+ "id": "TASSupertrendRsiExtremeTp30LS1h",
+ "found": "2026-12-31",
+ "board": "futures",
+ "title": "Supertrend 14 x 3.42 stop-and-reverse, 30% target, RSI(5) 95/5 exits, 1h (felipemiransan)",
+ "source": {
+  "kind": "tradingview",
+  "url": "https://tradingview.com/script/8QXGsO4U",
+  "author": "felipemiransan",
+  "note": "Open-source script, Oct 25, 2024; defaults stated: Supertrend factor 3.42, ATR 14, 2h chart, RSI limits 95/5, take profit 30%."
+ },
+ "rules": "Long when price closes above the Supertrend line (flip up), short on the flip down; a flip closes the open trade and reverses. Longs also close at +30% or RSI(5) >= 95, shorts at +30% or RSI(5) <= 5.",
+ "assumptions": [
+  "1h candles instead of 2h (the Lab has no 2h candles; ours)",
+  "RSI length 5 on the chart's candles (ours reading of '15 min' and '5 min')",
+  "1x leverage (ours)",
+  "The Lab's 20 coins and equal stakes instead of 35% of equity"
+ ],
+ "why": "A plain Supertrend reversal with unusual settings (3.42) and a far target; different factor, length and timeframe from the Supertrend bots already running.",
+ "timeframe": "1h",
+ "family": "trend",
+ "expected_trades_30d": 90
+}

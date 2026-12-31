@@ -1,0 +1,22 @@
+{
+ "id": "TASSmaNineFiftyRsiRise4h",
+ "found": "2026-12-31",
+ "board": "spot",
+ "title": "SMA 9/50 cross with RSI < 70 and rising 5, out on the cross back, 4h, long only (Coinrule)",
+ "source": {
+  "kind": "blog",
+  "url": "https://medium.com/coinrule/strategy-of-the-week-rsi-with-slow-and-fast-ma-crossing-strategy-3194643602c3",
+  "author": "Defne Ergin (Coinrule)",
+  "note": "Medium, Nov 23, 2022: RSI increased by 5, RSI < 70, MA9 crosses above MA50 on 4h; exit MA50 crosses above MA9; ETH backtest since Jan 2020, 19 trades."
+ },
+ "rules": "Buy when SMA 9 crosses above SMA 50, RSI(14) < 70 and RSI up 5 points. Sell when SMA 50 crosses back above SMA 9. Stop 2 ATR(14) under the signal close.",
+ "assumptions": [
+  "RSI length 14 (ours)",
+  "'RSI increased by 5' = 5 points over the last 3 candles (ours)",
+  "Stop 2 ATR(14) under the signal close (ours; the rule has none)"
+ ],
+ "why": "A widely shared no-code template from a bot platform; the RSI-rising filter makes it a different test from plain MA crosses.",
+ "timeframe": "4h",
+ "family": "trend",
+ "expected_trades_30d": 30
+}
