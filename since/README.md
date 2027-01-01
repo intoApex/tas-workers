@@ -31,3 +31,17 @@ Every strategy-year now comes back to the wallet Freqtrade itself reports.
 
 What it still can't tell: a backtest fills orders at the candle's price; real orders in a fast fall can fill worse. The coins of the
 time are picked by one month's trading, so they lean towards what was in fashion.
+
+## The leverage board (since January 2, 2027)
+
+The bots on the leverage board had no years before our test: the run above was for the spot board. `LAB_MODE=futures` does the same on Binance's USDT
+perpetuals: shorts and leverage as each file asks for them, isolated margin with the exchange's leverage tiers, mark prices for liquidations, and what longs and
+shorts paid each other. The bots are in `bots-futures.json` (389 public files on January 1, 2027), the coins of the time in `coins-by-year-futures.json` (the 20
+perpetuals with the most dollars traded in the December before each year, the ones taken off since included).
+
+Started by hand: Actions, "Long records for the leverage board". First candle by candle on both coin lists, then minute by minute what could be up. The results
+go to branches `results/leverage-...`; what the Lab should read comes in a pull request of its own.
+
+Two things differ from a live account. The contract list is made from the candles (how finely each coin was traded), because the exchange's own isn't open to
+servers in the US; a backtest places no order. And today's leverage tiers are used for all years.
+
