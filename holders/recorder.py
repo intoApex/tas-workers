@@ -23,12 +23,22 @@ utc = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc)
 
 
 def ask(url, body=None, tries=4):
+    """An answer as Python objects, or as text when nothing is posted (the leaderboard)."""
     for i in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA, data=json.dumps(body).encode() if body else None), timeout=60) as r: return json.loads(r.read())
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA, data=json.dumps(body).encode() if body else None), timeout=120) as r: return json.loads(r.read()) if body else r.read().decode()
         except Exception as e:
             if i == tries - 1: raise
             time.sleep((30 if getattr(e, "code", 0) == 429 else 5) * (i + 1))
+
+
+def board(text):
+    """The leaderboard's rows, one at a time, and of each only what the groups need: the whole file as Python objects takes more memory than this service has (49,000 rows)."""
+    read, i, out = json.JSONDecoder(), text.index("[", text.index('"leaderboardRows"')) + 1, []
+    while True:
+        while text[i] in " \r\n\t,": i += 1
+        if text[i] == "]": return out
+        r, i = read.raw_decode(text, i); m = next((v for n, v in r.get("windowPerformances") or [] if n == "month"), {}); out.append((r["ethAddress"].lower(), float(r.get("accountValue") or 0), float(m.get("pnl") or 0), float(m.get("vlm") or 0)))
 
 
 def write(path, blob):
@@ -42,10 +52,9 @@ def load(path):
     except (OSError, ValueError): return None
 
 
-def pick(rows, month, top):
-    """The month's groups from the leaderboard: {address: group}. An account is in one group only, winners first."""
-    def w(r, k): return next((v for n, v in r.get("windowPerformances") or [] if n == "month"), {}).get(k)
-    acc = [(r["ethAddress"].lower(), float(r.get("accountValue") or 0), float(w(r, "pnl") or 0), float(w(r, "vlm") or 0)) for r in rows]; out = {a: "winners" for a in top}
+def pick(acc, month, top):
+    """The month's groups from the leaderboard's (address, account value, 30-day result, 30-day volume): {address: group}. An account is in one group only, winners first."""
+    out = {a: "winners" for a in top}
     for a, v, p, _ in sorted(acc, key=lambda x: x[2]):
         if sum(g == "losers" for g in out.values()) >= N_LOSERS or p >= 0: break
         if v >= 20_000 and a not in out: out[a] = "losers"
@@ -59,7 +68,7 @@ def followed(now):
     m = utc(now).strftime("%Y-%m"); p = os.path.join(DATA, f"groups-{m}.json"); G = load(p)
     if not G:
         t = load(TRADERS) or {}; top = sorted({x["address"].lower() for k in ("traders", "watched") for x in t.get(k) or [] if x.get("address")})
-        G = {"month": m, "picked": round(now), "who": pick(ask(BOARD).get("leaderboardRows") or [], m, top)}; write(p, json.dumps(G).encode())
+        G = {"month": m, "picked": round(now), "who": pick(board(ask(BOARD)), m, top)}; write(p, json.dumps(G).encode())
     last = load(os.path.join(DATA, f"groups-{(utc(now).replace(day=1) - dt.timedelta(days=1)).strftime('%Y-%m')}.json"))
     return {**{a: g for a, g in (last or {"who": {}})["who"].items()}, **G["who"]}
 
@@ -97,11 +106,11 @@ def hour(now, pause=None):
 
 
 if __name__ == "__main__":
-    code = os.path.getmtime(os.path.abspath(__file__)); done = None
+    code = os.path.getmtime(os.path.abspath(__file__)); done = None; write(os.path.join(PUB, "status.json"), json.dumps({"at": utc(time.time()).strftime("%Y-%m-%dT%H:%M:%SZ"), "is": "started"}).encode())
     while os.path.getmtime(os.path.abspath(__file__)) == code:                         # new code on disk: stop, Docker starts it again
         now = time.time(); k = int(now // 3600)
         if k != done and utc(now).minute >= MINUTE:
             try: hour(now)
-            except Exception: traceback.print_exc()
+            except Exception as e: traceback.print_exc(); write(os.path.join(PUB, "status.json"), json.dumps({"at": utc(time.time()).strftime("%Y-%m-%dT%H:%M:%SZ"), "error": repr(e)[:300]}).encode())
             done = k
         time.sleep(15)
