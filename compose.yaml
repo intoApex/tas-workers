@@ -267,3 +267,23 @@ services:
     logging:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
+
+  # What three groups of Hyperliquid accounts hold, every hour (holders/recorder.py, 2027-01-02): the top traders we follow, the month's biggest losers
+  # and 200 busy ones at random. Positions stay on the server, only sums are published: /holders/<day>.json.gz, /holders/status.json. No keys.
+  holders:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: ["python", "-u", "/app/recorder.py"]
+    volumes:
+      - ./holders:/app:ro
+      - /srv/tas/data/holders:/data
+      - /srv/tas/public/holders:/public/holders
+      - /srv/tas/public/hl:/hl:ro
+    mem_limit: 256m
+    cpus: 0.25
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

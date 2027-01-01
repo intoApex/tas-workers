@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Runs the history jobs side by side until each is done, then once a week for what is new (moves.py, funding.py). Where they are: /public/past/status.json.
+"""Runs the history jobs side by side until each is done, then once a week for what is new (moves.py, funding.py, settled.py, options.py, leads.py). Where they are: /public/past/status.json.
 Restarts itself on new code and goes on where it stopped."""
 import concurrent.futures as cf, datetime as dt, json, os, sys, time, traceback
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import funding, moves
+import funding, leads, moves, options, settled
 PUB = os.environ.get("PAST_PUBLIC", "/public/past"); S = {}
 code = lambda: max(os.path.getmtime(os.path.join(HERE, f)) for f in os.listdir(HERE) if f.endswith(".py"))
 START = code(); stop = lambda: code() > START
@@ -30,6 +30,7 @@ def job(name, f):
 
 
 if __name__ == "__main__":
-    jobs = {"moves": lambda s: moves.run(s, stop, wait=labs_are_running), **{"funding " + g[0]: (lambda s, g=g: [funding.run(n, s, stop) for n in g]) for g in funding.ONE_AFTER_THE_OTHER}}
+    jobs = {"moves": lambda s: moves.run(s, stop, wait=labs_are_running), **{"funding " + g[0]: (lambda s, g=g: [funding.run(n, s, stop) for n in g]) for g in funding.ONE_AFTER_THE_OTHER},
+            **{"settled " + v: (lambda s, v=v: settled.run(v, s, stop)) for v in settled.VENUES}, "options": lambda s: options.run(s, stop), "leads": lambda s: leads.run(s, stop)}
     with cf.ThreadPoolExecutor(len(jobs)) as pool: list(pool.map(lambda k: job(k, jobs[k]), jobs))
     print("new code on disk: restarting", flush=True)
