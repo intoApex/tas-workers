@@ -207,7 +207,7 @@ polite pace, later ones a few minutes a week. Published: `past/status.json`, `pa
 
 Since January 2, 2027 three more: **`past/settled.py`** reads what settled prediction markets cost on every Monday they were open, and how they ended (Kalshi
 with bid and ask, Polymarket with its price, markets open eight days or more with real trading). **`past/options.py`** reads what options on Bitcoin and Ether
-traded at on every Friday since 2021 (Deribit), and what they were settled against. **`past/leads.py`** reads every position OKX's lead traders closed, about
+traded at on every Friday since November 2024 (Deribit gives nothing older), and what they were settled against. **`past/leads.py`** reads every position OKX's lead traders closed, about
 three months back and weekly from then on; traders are numbers in the published file. Published: `past/settled/<venue>-<year>.json.gz`,
 `past/options/<coin>-<year>.json.gz`, `past/options/delivery.json`, `past/leads/okx.json.gz`. The first run takes about two days at a polite pace.
 

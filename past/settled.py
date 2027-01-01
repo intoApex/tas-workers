@@ -2,7 +2,8 @@
 """What settled prediction markets cost while they were open, every Monday, and how they ended (2027-01-02): Kalshi and Polymarket, as far back as both give it.
 
 With this, a rule like "sell everything that costs under ten cents and ends within a month" can be tried on years, without knowing on the Monday how it ended.
-Only markets that were open for eight days or more and had real trading (Kalshi 1,000 contracts, Polymarket $10,000).
+Only markets that were open for eight days or more and had real trading (Kalshi 1,000 contracts, Polymarket $10,000). Kalshi is read series by series: most of its
+markets live for minutes or hours, and a series in whose newest thousand none was open for eight days is left at that.
 
   /data/settled/<venue>/todo.jsonl, done.jsonl, state.json     where it is; a restart goes on from there
   /public/past/settled/<venue>-<year>.json.gz                  {"cols", "rows"}: one row per market, by the year it closed in
@@ -48,10 +49,13 @@ def at(points, times):
 class Kalshi:
     U = "https://external-api.kalshi.com/trade-api/v2/"; LEAST = 1000
     def lists(s, state):
-        """The archive once, then only what has settled since the last look."""
-        yield "historical/markets", {"limit": 1000, "mve_filter": "exclude"}
-        since = state.get("read_to"); yield "markets", {"limit": 1000, "status": "settled", "mve_filter": "exclude", **({"min_settled_ts": since - 2 * DAYS} if since else {})}
-    def page(s, path, p, cur): r = ask(s.U + path + "?" + q({**p, **({"cursor": cur} if cur else {})})) or {}; return r.get("markets") or [], r.get("cursor") or ""
+        """Each series: its archive once, then only what has settled since the last look."""
+        since = state.get("read_to")
+        for t in sorted(s.kinds):
+            yield f"historical/markets {t}", {"limit": 1000, "series_ticker": t}
+            yield f"markets {t}", {"limit": 1000, "series_ticker": t, "status": "settled", **({"min_settled_ts": since - 2 * DAYS} if since else {})}
+    def page(s, path, p, cur): r = ask(s.U + path.split(" ")[0] + "?" + q({**p, **({"cursor": cur} if cur else {})})) or {}; return r.get("markets") or [], r.get("cursor") or ""
+    def enough(s, ms): return len(ms) >= 200 and not any((when(m.get("close_time")) or 0) - (when(m.get("open_time")) or 0) >= 8 * DAYS for m in ms)
     def start(s):
         r = ask(s.U + "series") or {}; s.kinds = {x.get("ticker"): (x.get("category") or "", x.get("title") or "") for x in r.get("series") or []}
     def pick(s, m, path):
@@ -71,6 +75,7 @@ class Polymarket:
         since = state.get("read_to"); yield "closed", {"closed": "true", "limit": 100, "volume_num_min": s.LEAST, "include_tag": "true", **({"end_date_min": dt.datetime.fromtimestamp(since - 40 * DAYS, dt.timezone.utc).strftime("%Y-%m-%dT00:00:00Z")} if since else {})}
     def page(s, path, p, cur): r = ask(s.L + q({**p, **({"after_cursor": cur} if cur else {})})) or {}; return r.get("markets") or [], r.get("next_cursor") or ""
     def start(s): pass
+    def enough(s, ms): return False
     def pick(s, m, path):
         o, c = when(m.get("startDate")) or when(m.get("createdAt")), when(m.get("closedTime")) or when(m.get("endDate")); v = num(m.get("volumeNum", m.get("volume"))) or 0
         try: pays, tok, names = [float(x) for x in json.loads(m.get("outcomePrices") or "[]")], json.loads(m.get("clobTokenIds") or "[]"), json.loads(m.get("outcomes") or "[]")
@@ -106,20 +111,22 @@ def publish(name, folder):
 
 def run(name, status, stop=lambda: False, max_age=6.5 * DAYS):
     v, folder = VENUES[name](), os.path.join(DATA, "settled", name); os.makedirs(folder, exist_ok=True); sf = os.path.join(folder, "state.json"); st = load(sf) or {}; keep = lambda: write(sf, json.dumps(st).encode())
+    if name == "kalshi" and st.get("by") != "series": st = {"by": "series"}            # the first version read one endless list (January 2, 2027) and had kept nothing
     if time.time() - st.get("done_at", 0) < max_age: return 0
-    todo, done = os.path.join(folder, "todo.jsonl"), os.path.join(folder, "done.jsonl"); v.start(); st.setdefault("began", int(time.time())); known = {m["id"] for m in lines(todo)}
+    todo, done = os.path.join(folder, "todo.jsonl"), os.path.join(folder, "done.jsonl"); v.start(); st.setdefault("began", int(time.time())); known = {m["id"] for m in lines(todo)}; said = 0
+    read, listed = st.setdefault("read", 0), set(st.get("listed", []))
     for path, p in v.lists(st):
-        if path in st.get("listed", []): continue
-        seen = 0
+        if path in listed or path in st.get("this_time", []): continue
         while not stop():
-            ms, cur = v.page(path, p, st.get("cursor", "")); seen += len(ms); new = [x for x in (v.pick(m, path) for m in ms) if x and x["id"] not in known]; known |= {x["id"] for x in new}
+            ms, cur = v.page(path, p, st.get("cursor", "")); st["read"] += len(ms); new = [x for x in (v.pick(m, path) for m in ms) if x and x["id"] not in known]; known |= {x["id"] for x in new}
             with open(todo, "a") as f: f.writelines(json.dumps(x, separators=(",", ":")) + "\n" for x in new)
             st["cursor"] = cur; keep()
-            if seen % 20000 < len(ms): status(f"settled {name}: {path}, {seen:,} read, {len(known):,} kept")
-            if not cur or not ms: break
+            if time.time() - said > 60: said = time.time(); status(f"settled {name}: {path}, {st['read']:,} read, {len(known):,} kept")
+            if not cur or not ms or v.enough(ms): break
         if stop(): return 1
         st["cursor"] = ""
         if path.startswith("hist"): st.setdefault("listed", []).append(path)          # the archive doesn't change: read once
+        else: st.setdefault("this_time", []).append(path)
         keep()
     have = {r[0] for r in lines(done)}; n = bad = 0; total = len(known)
     for m in lines(todo):
@@ -131,4 +138,4 @@ def run(name, status, stop=lambda: False, max_age=6.5 * DAYS):
         with open(done, "a") as f: f.write(json.dumps([m[c] for c in COLS[:9]] + [times[0] if times else None, ps], separators=(",", ":")) + "\n")
         if n % 200 == 0: status(f"settled {name}: prices of {len(have):,} of {total:,} markets, {bad} not read")
         if n % 5000 == 0: publish(name, folder)
-    st["read_to"], st["done_at"] = st.pop("began"), int(time.time()); keep(); status(f"settled {name}: done, {publish(name, folder)} markets by year, {bad} not read"); return 0
+    st["read_to"], st["done_at"] = st.pop("began"), int(time.time()); st.pop("this_time", None); st["read"] = 0; keep(); status(f"settled {name}: done, {publish(name, folder)} markets by year, {bad} not read"); return 0

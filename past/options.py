@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What options on Bitcoin and Ether really traded at, one day a week since 2021 (2027-01-02): Deribit, every Friday from 08:00 UTC for 24 hours.
+"""What options on Bitcoin and Ether really traded at, one day a week since November 2024 (2027-01-02): Deribit, every Friday from 08:00 UTC for 24 hours.
 
 Friday 08:00 is when the week's options end and the next ones begin. Trades, not quotes: the price somebody who sells got is the price of trades in which the
 taker sold. With the prices at which each option was settled later (delivery.json), selling or buying options can be tried on years.
@@ -12,7 +12,7 @@ Block trades and combinations are counted in `amount` only, their prices aren't 
 import datetime as dt, gzip, json, os, time, urllib.parse
 from funding import DATA, PUB, ask, load, write
 U, D = "https://history.deribit.com/api/v2/public/", "https://www.deribit.com/api/v2/public/"
-COINS, FIRST, DAY = ("BTC", "ETH"), dt.date(2021, 1, 1), 86_400_000                                                  # January 1, 2021 was a Friday
+COINS, FIRST, DAY = ("BTC", "ETH"), dt.date(2024, 11, 22), 86_400_000                                                # a Friday. Deribit answers with nothing for the days before it (asked on January 2, 2027, back to 2021)
 COLS = ["option", "trades", "amount", "sold", "sold_price", "sold_iv", "bought", "bought_price", "bought_iv", "mark", "index"]
 q = urllib.parse.urlencode
 ms = lambda d: int(dt.datetime(d.year, d.month, d.day, 8, tzinfo=dt.timezone.utc).timestamp() * 1000)

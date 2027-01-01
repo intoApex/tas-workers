@@ -23,9 +23,11 @@ candle = lambda d, b, a, live: {"end_period_ts": O + d * 86400, "yes_bid": {("cl
 broken = {"KXB-1-Y"}
 def kalshi(url, body=None, pause=0, tries=0):
     p, a = split(url); asked.append((p, a))
-    if p.endswith("/series"): return {"series": [{"ticker": "KXA", "category": "Economics", "title": "A"}]}
-    if p.endswith("/historical/markets"): i = int(a.get("cursor") or 0); return {"markets": OLD[i], "cursor": str(i + 1) if i + 1 < len(OLD) else ""}
-    if p.endswith("/v2/markets"): return {"markets": NEW[0] if "min_settled_ts" not in a or LATER is None else LATER, "cursor": ""}
+    if p.endswith("/series"): return {"series": [{"ticker": "KXA", "category": "Economics", "title": "A"}, {"ticker": "KXB", "category": "Politics", "title": "B"}, {"ticker": "KXGAME", "category": "Sports", "title": "Games"}]}
+    mine = lambda L: [m for m in L if m["ticker"].startswith(a["series_ticker"] + "-")]
+    if p.endswith("/historical/markets") and a["series_ticker"] == "KXGAME": return {"markets": [mk(f"KXGAME-{i}", days=1) for i in range(300)], "cursor": "more"}
+    if p.endswith("/historical/markets"): L = mine(OLD[0] + OLD[1]); i = int(a.get("cursor") or 0); return {"markets": L[i:i + 2], "cursor": str(i + 2) if i + 2 < len(L) else ""}
+    if p.endswith("/v2/markets"): return {"markets": mine(NEW[0] if "min_settled_ts" not in a or LATER is None else LATER), "cursor": ""}
     if "candlesticks" in p:
         n = p.split("/")[-2]; live = "/series/" in p
         if n in broken: raise OSError("down")
@@ -34,6 +36,7 @@ def kalshi(url, body=None, pause=0, tries=0):
     raise AssertionError(url)
 LATER = None; settled.ask = kalshi; said = []; r = settled.run("kalshi", said.append); D = Z(tmp + "/public/settled/kalshi-2026.json.gz"); rows = {x[0]: dict(zip(D["cols"], x)) for x in D["rows"]}
 check("open eight days or more, really traded, settled: the others are left out", set(rows) == {"KXA-1-X", "KXB-2-S", "KXA-3-Z"}, set(rows))
+check("a series of short games is left after its newest page", len([1 for p, a in asked if a.get("series_ticker") == "KXGAME" and "historical" in p]) == 1)
 x = rows["KXA-1-X"]; ms = settled.mondays(O, O + 40 * 86400); check("bid and ask of every Monday, as they were known then", x["first_monday"] == ms[0] and x["prices"] == [[40, 60] if O + 3 * 86400 <= t < O + 20 * 86400 else [10, 20] if t >= O + 20 * 86400 else None for t in ms] and x["prices"][-1] == [10, 20], x)
 check("result, category, text and the announced end", x["result"] == 0 and rows["KXB-2-S"]["result"] == .25 and x["category"] == "Economics" and x["text"] == "Will it? | Above 3" and x["planned_end"] == O + 30 * 86400)
 n = len(asked); broken.clear(); settled.run("kalshi", said.append); check("read this week already: nothing is asked", len(asked) == n)
@@ -51,7 +54,7 @@ def stops(): half["n"] += 1; return half["n"] > 2
 shutil.rmtree(tmp + "/data/settled/polymarket"); check("stopped half way it says so, and a restart finishes", settled.run("polymarket", said.append, stops) == 1 and settled.run("polymarket", said.append) == 0 and len(Z(tmp + "/public/settled/polymarket-2026.json.gz")["rows"]) == 2)
 
 # ---------- options ----------
-F = options.ms(dt.date(2021, 1, 1)); tr = lambda i, t, way, px, n, o="BTC-8JAN21-40000-C", **k: {"trade_id": str(i), "timestamp": F + t, "direction": way, "price": px, "amount": n, "instrument_name": o, "iv": 80.0, "mark_price": .02, "index_price": 29000.0, **k}
+options.FIRST = dt.date(2021, 1, 1); F = options.ms(dt.date(2021, 1, 1)); tr = lambda i, t, way, px, n, o="BTC-8JAN21-40000-C", **k: {"trade_id": str(i), "timestamp": F + t, "direction": way, "price": px, "amount": n, "instrument_name": o, "iv": 80.0, "mark_price": .02, "index_price": 29000.0, **k}
 DAYT = [tr(1, 0, "sell", .01, 1), tr(2, 5, "sell", .02, 3), tr(3, 5, "buy", .03, 2), tr(4, 9, "sell", .5, 10, block_trade_id="b"), tr(5, 20, "buy", .001, 1, "BTC-8JAN21-20000-P"), tr(6, options.DAY, "buy", 9, 9)]
 def deribit(url, body=None, pause=0, tries=0):
     p, a = split(url); asked.append((p, a))
@@ -79,7 +82,7 @@ check("a week later only the newest page is read, and who stopped leading stays 
 A = lambda i: "0x" + f"{i:040x}"; json.dump({"traders": [{"address": A(1).upper().replace("0X", "0x")}], "watched": [{"address": A(2)}]}, open(tmp + "/traders.json", "w"))
 BOARD = {"leaderboardRows": [{"ethAddress": A(i), "accountValue": str(v), "windowPerformances": [["day", {}], ["month", {"pnl": str(p), "vlm": str(vol)}]]} for i, v, p, vol in [(1, 1e6, 9e5, 1e7), (2, 1e5, -5e4, 1e7), (3, 5e4, -4e4, 1e7), (4, 1e4, -9e4, 1e7), (5, 3e4, -10, 0), (6, 2e4, 50, 5e6), (7, 2e4, 50, 5e5)]]}
 held = {A(1): [["BTC", "0.5", "50000", "3", "100"]], A(3): [["BTC", "-1", "100000", "40", "-20"], ["ETH", "2", "6000", "10", "5"]]}
-def hl(url, body=None, tries=0): return BOARD if "leaderboard" in url else {"assetPositions": [{"position": {"coin": c, "szi": s, "positionValue": v, "leverage": {"value": l}, "unrealizedPnl": g}} for c, s, v, l, g in held.get(body["user"], [])]}
+def hl(url, body=None, tries=0): return json.dumps(BOARD, indent=1) if "leaderboard" in url else {"assetPositions": [{"position": {"coin": c, "szi": s, "positionValue": v, "leverage": {"value": l}, "unrealizedPnl": g}} for c, s, v, l, g in held.get(body["user"], [])]}
 recorder.ask = hl; now = T(2027, 1, 2, 10, 6); recorder.hour(now, 0); G = json.load(open(tmp + "/hdata/groups-2027-01.json"))["who"]
 check("three groups: winners first, then the biggest losses over $20,000, then busy ones", G == {A(1): "winners", A(2): "winners", A(3): "losers", A(5): "losers", A(4): "busy", A(6): "busy"}, G)
 D = Z(tmp + "/hpublic/2027-01-02.json.gz"); rows = {(r[1], r[2]): dict(zip(D["cols"], r)) for r in D["rows"]}; check("sums by hour, group and coin", rows[("losers", "BTC")]["dollars_short"] == 100000 and rows[("losers", "BTC")]["short"] == 1 and rows[("winners", "BTC")]["dollars_long"] == 50000 and rows[("losers", "ETH")]["leverage_long"] == 10 and D["accounts"]["2027-01-02T10:00Z"] == {"winners": 2, "losers": 2, "busy": 2}, rows)
