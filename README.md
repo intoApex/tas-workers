@@ -205,7 +205,17 @@ of a single coin since 2021 in Binance's public 5-minute files, coins it has sin
 **`past/funding.py`** reads what holders paid, and daily prices, at Bybit, Gate, Hyperliquid and trade.xyz. The first run takes about a day at a
 polite pace, later ones a few minutes a week. Published: `past/status.json`, `past/moves/<month>.json.gz`, `past/funding-<exchange>.json.gz`.
 
-Neither knows a strategy or trades anything. Tests, no network: `python3 tests/test_watch.py`, `python3 tests/test_past.py`.
+Since January 2, 2027 three more: **`past/settled.py`** reads what settled prediction markets cost on every Monday they were open, and how they ended (Kalshi
+with bid and ask, Polymarket with its price, markets open eight days or more with real trading). **`past/options.py`** reads what options on Bitcoin and Ether
+traded at on every Friday since 2021 (Deribit), and what they were settled against. **`past/leads.py`** reads every position OKX's lead traders closed, about
+three months back and weekly from then on; traders are numbers in the published file. Published: `past/settled/<venue>-<year>.json.gz`,
+`past/options/<coin>-<year>.json.gz`, `past/options/delivery.json`, `past/leads/okx.json.gz`. The first run takes about two days at a polite pace.
+
+`holders/` (service `holders`) keeps what can't be read afterwards: **`holders/recorder.py`** asks every hour what three groups of Hyperliquid accounts hold: the top
+traders we follow, the 200 biggest losers of the last 30 days and 200 busy ones at random, picked on the first day of a month. Single positions stay on the
+server; published are sums per coin and group: `holders/<day>.json.gz`, `holders/status.json`.
+
+None of them knows a strategy or trades anything. Tests, no network: `python3 tests/test_watch.py`, `python3 tests/test_past.py`, `python3 tests/test_settled_options_leads.py`.
 
 ## What cannot be fetched again
 
