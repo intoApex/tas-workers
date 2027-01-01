@@ -1,0 +1,81 @@
+# The years before our test, for the bots on the leverage board (since/README.md, 2027-01-02). Runs only when somebody starts it by hand, and only code
+# that is on main. Strategy files run in a container in a job that can't write to this repo; the job that writes runs no strategy code.
+name: Long records for the leverage board
+on:
+  workflow_dispatch:
+    inputs:
+      coins: {description: "lab = today's 20 coins every year, then = the 20 most traded futures when each year began", type: choice, options: [lab, then], default: lab}
+      fine: {description: "minute by minute, plus the lookahead check", type: boolean, default: false}
+      only: {description: "ids from since/bots-futures.json, separated by spaces (empty: all)", type: string, default: ""}
+      shards: {description: "how many machines at once (at most 20)", type: string, default: "20"}
+permissions:
+  contents: read
+env:
+  IMAGE: freqtradeorg/freqtrade:2026.10
+  LAB_MODE: futures
+  SINCE_COINS: ${{ inputs.coins }}
+  KEY: futures-2026-11-${{ inputs.coins }}-${{ inputs.fine && 'minutes' || 'candles' }}-a
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env: {ONLY: "${{ inputs.only }}", SHARDS: "${{ inputs.shards }}"}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          only = set(os.environ["ONLY"].split()); b = [x for x in json.load(open("since/bots-futures.json")) if not only or x["id"] in only]; n = max(1, min(int(os.environ["SHARDS"]), 20, len(b)))
+          json.dump(b, open("since/chosen.json", "w")); open(os.environ["GITHUB_OUTPUT"], "a").write(f"shards={list(range(n))}\n"); print(len(b), "strategies on", n, "machines")
+          PY
+          python3 since/since.py dates since/chosen.json since/dates.json
+      - uses: actions/cache@v4
+        id: candles
+        with: {path: ud, key: "${{ env.KEY }}"}
+      - if: steps.candles.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ud
+          docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -e LAB_MODE -e SINCE_COINS -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" --entrypoint sh "$IMAGE" -c "python -u /since/since.py data /freqtrade/user_data ${{ inputs.fine && '&& python -u /since/since.py minutes /freqtrade/user_data' || '' }}"
+          sudo chown -R "$USER" ud; du -sh ud
+      - uses: actions/upload-artifact@v4
+        with: {name: chosen, path: "since/*.json", retention-days: 3}
+  years:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.prepare.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: chosen, path: since}
+      - uses: actions/cache/restore@v4
+        with: {path: ud, key: "${{ env.KEY }}", fail-on-cache-miss: true}
+      - run: |
+          sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap && sudo mkswap -q /mnt/more-swap && sudo swapon /mnt/more-swap || true; free -g | head -3
+          mkdir -p out; n=$(python3 -c 'import json; print(len(json.loads("""${{ needs.prepare.outputs.shards }}""")))')
+          docker run --rm --user 0 -e PYTHONUSERBASE=/home/ftuser/.local -e LAB_MODE -e SINCE_COINS -v "$PWD/strategy-lab:/app:ro" -v "$PWD/since:/since:ro" -v "$PWD/ud:/freqtrade/user_data" -v "$PWD/out:/out" --entrypoint python "$IMAGE" \
+            -u /since/since.py run /since/chosen.json /since/dates.json /out/years-${{ matrix.shard }}.json.gz ${{ matrix.shard }} "$n" ${{ inputs.fine && 'fine' || '' }}
+      - uses: actions/upload-artifact@v4
+        with: {name: "years-${{ matrix.shard }}", path: "out/*.json.gz", retention-days: 7}
+  collect:   # its own job, so the one that may write to the repo never runs strategy code
+    needs: years
+    if: always() && needs.years.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: out, merge-multiple: true}
+      - name: Put the results on a branch of their own
+        env: {TOKEN: "${{ github.token }}", TO: "results/leverage-${{ inputs.coins }}-${{ inputs.fine && 'minutes' || 'candles' }}"}
+        run: |
+          cd out && rm -rf .git && ls -la && git init -q -b results && git add -A
+          git -c user.name=intoApex -c user.email=271964368+intoApex@users.noreply.github.com commit -q -m "Years for the leverage board, run ${{ github.run_id }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "results:${TO}"
