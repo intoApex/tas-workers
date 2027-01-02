@@ -287,3 +287,22 @@ services:
     logging:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
+
+  # What every open prediction market costs, once a day at 12:00 UTC (quotes/recorder.py, 2027-01-02): bid and ask at Polymarket and Kalshi, and what $100 would
+  # really pay. Nobody keeps that for markets that are over, and no rule for them can be judged without it. Results: /quotes/<day>.json.gz, /quotes/status.json. No keys.
+  quotes:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: ["python", "-u", "/app/recorder.py"]
+    volumes:
+      - ./quotes:/app:ro
+      - /srv/tas/data/quotes:/data
+      - /srv/tas/public/quotes:/public/quotes
+    mem_limit: 700m
+    cpus: 0.25
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [NET_RAW, MKNOD, SYS_CHROOT, SETFCAP, SETPCAP, NET_BIND_SERVICE, AUDIT_WRITE, FSETID]
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

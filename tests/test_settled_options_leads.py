@@ -49,6 +49,9 @@ def poly(url, body=None, pause=0, tries=0):
     return {"data": [{"timestamp": O + 86400 * 2, "price": .03, "resolution_seconds": 43200}], "pagination": {"next_cursor": "n"}} if "cursor" not in a else {"data": [{"timestamp": O + 86400 * 30, "price": .6, "resolution_seconds": 43200}, {"timestamp": O + 86400 * 50, "price": 1, "resolution_seconds": 0}], "pagination": {"next_cursor": None}}
 settled.ask = poly; settled.run("polymarket", said.append); D = Z(tmp + "/public/settled/polymarket-2026.json.gz"); rows = {x[0]: dict(zip(D["cols"], x)) for x in D["rows"]}
 check("Polymarket: both pages, both price pages, the payout isn't a price", set(rows) == {"1", "3"} and rows["1"]["result"] == 1 and rows["3"]["result"] == .5 and rows["1"]["prices"][0] == [30] and rows["1"]["prices"][-1] == [600] and rows["1"]["category"] == "crypto", rows)
+check("a file says when every market had its turn", D["complete"] is True)
+sf = tmp + "/data/settled/polymarket/state.json"; st = json.load(open(sf)); st.pop("marked"); json.dump(st, open(sf, "w")); f = tmp + "/public/settled/polymarket-2026.json.gz"; old = Z(f); old["complete"] = False; open(f, "wb").write(gzip.compress(json.dumps(old).encode()))
+n = len(asked); settled.run("polymarket", said.append); check("finished before the files said so: written once more, nothing is asked", Z(f)["complete"] is True and len(asked) == n and Z(f)["rows"] == D["rows"])
 half = {"n": 0}
 def stops(): half["n"] += 1; return half["n"] > 2
 shutil.rmtree(tmp + "/data/settled/polymarket"); check("stopped half way it says so, and a restart finishes", settled.run("polymarket", said.append, stops) == 1 and settled.run("polymarket", said.append) == 0 and len(Z(tmp + "/public/settled/polymarket-2026.json.gz")["rows"]) == 2)

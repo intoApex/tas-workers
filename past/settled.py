@@ -6,7 +6,7 @@ Only markets that were open for eight days or more and had real trading (Kalshi 
 markets live for minutes or hours, and a series in whose newest thousand none was open for eight days is left at that.
 
   /data/settled/<venue>/todo.jsonl, done.jsonl, state.json     where it is; a restart goes on from there
-  /public/past/settled/<venue>-<year>.json.gz                  {"cols", "rows"}: one row per market, by the year it closed in
+  /public/past/settled/<venue>-<year>.json.gz                  {"complete", "cols", "rows"}: one row per market, by the year it closed in
       prices: one entry for each Monday at 12:00 UTC from `first_monday` on, in tenths of a cent: [bid, ask] at Kalshi, [price] at Polymarket, null before its first price
       result: what one Yes paid, 0 to 1. planned_end: the end that was announced while it was open, where the venue gives one
 Kalshi: GET /historical/markets and /markets, daily candles with the closing bid and ask. Polymarket: Gamma's market list, and the Data API's price history in
@@ -101,18 +101,20 @@ def lines(p):
             except ValueError: continue                                             # a line cut off by a restart
 
 
-def publish(name, folder):
-    """One file for each year in which markets closed."""
+def publish(name, folder, complete=False):
+    """One file for each year in which markets closed. complete: every market on the list had its turn, so a copy can wait for the next month."""
     years = {}
     for r in lines(os.path.join(folder, "done.jsonl")): years.setdefault(time.gmtime(r[6]).tm_year, {})[r[0]] = r
-    for y, rows in years.items(): write(os.path.join(PUB, "settled", f"{name}-{y}.json.gz"), gzip.compress(json.dumps({"venue": name, "made_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "cols": COLS, "rows": sorted(rows.values(), key=lambda r: (r[6], r[0]))}, separators=(",", ":")).encode(), 9))
+    for y, rows in years.items(): write(os.path.join(PUB, "settled", f"{name}-{y}.json.gz"), gzip.compress(json.dumps({"venue": name, "complete": complete, "made_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "cols": COLS, "rows": sorted(rows.values(), key=lambda r: (r[6], r[0]))}, separators=(",", ":")).encode(), 9))
     return {y: len(r) for y, r in sorted(years.items())}
 
 
 def run(name, status, stop=lambda: False, max_age=6.5 * DAYS):
     v, folder = VENUES[name](), os.path.join(DATA, "settled", name); os.makedirs(folder, exist_ok=True); sf = os.path.join(folder, "state.json"); st = load(sf) or {}; keep = lambda: write(sf, json.dumps(st).encode())
     if name == "kalshi" and st.get("by") != "series": st = {"by": "series"}            # the first version read one endless list (January 2, 2027) and had kept nothing
-    if time.time() - st.get("done_at", 0) < max_age: return 0
+    if time.time() - st.get("done_at", 0) < max_age:
+        if not st.get("marked"): st["marked"] = True; status(f"settled {name}: done, {publish(name, folder, True)} markets by year"); keep()   # finished before the files said so (January 2, 2027)
+        return 0
     todo, done = os.path.join(folder, "todo.jsonl"), os.path.join(folder, "done.jsonl"); v.start(); st.setdefault("began", int(time.time())); known = {m["id"] for m in lines(todo)}; said = 0
     read, listed = st.setdefault("read", 0), set(st.get("listed", []))
     for path, p in v.lists(st):
@@ -138,4 +140,4 @@ def run(name, status, stop=lambda: False, max_age=6.5 * DAYS):
         with open(done, "a") as f: f.write(json.dumps([m[c] for c in COLS[:9]] + [times[0] if times else None, ps], separators=(",", ":")) + "\n")
         if n % 200 == 0: status(f"settled {name}: prices of {len(have):,} of {total:,} markets, {bad} not read")
         if n % 5000 == 0: publish(name, folder)
-    st["read_to"], st["done_at"] = st.pop("began"), int(time.time()); st.pop("this_time", None); st["read"] = 0; keep(); status(f"settled {name}: done, {publish(name, folder)} markets by year, {bad} not read"); return 0
+    st["read_to"], st["done_at"] = st.pop("began"), int(time.time()); st.pop("this_time", None); st["read"] = 0; st["marked"] = True; keep(); status(f"settled {name}: done, {publish(name, folder, True)} markets by year, {bad} not read"); return 0
