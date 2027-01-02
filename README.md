@@ -215,7 +215,12 @@ three months back and weekly from then on; traders are numbers in the published 
 traders we follow, the 200 biggest losers of the last 30 days and 200 busy ones at random, picked on the first day of a month. Single positions stay on the
 server; published are sums per coin and group: `holders/<day>.json.gz`, `holders/status.json`.
 
-None of them knows a strategy or trades anything. Tests, no network: `python3 tests/test_watch.py`, `python3 tests/test_past.py`, `python3 tests/test_settled_options_leads.py`.
+`quotes/` (service `quotes`) does the same for prediction markets: **`quotes/recorder.py`** writes down once a day at 12:00 UTC what every open market on
+Polymarket and Kalshi costs: bid, ask, volume, and at Polymarket the price at which $100 of Yes or No could really be bought from the order book right then. Markets made for less than
+eight days are left out. Results come later from `past/settled.py`, by the same ids. Published: `quotes/<day>.json.gz`, `quotes/status.json`.
+
+None of them knows a strategy or trades anything. Tests, no network: `python3 tests/test_watch.py`, `python3 tests/test_past.py`, `python3 tests/test_settled_options_leads.py`,
+`python3 tests/test_quotes.py`.
 
 ## What cannot be fetched again
 
@@ -227,6 +232,7 @@ none of them is ever deleted:
   (`hl-recorder/costs/`, since 2026-12-09).
 - **Hyperliquid's 1-minute candles:** its API only serves the most recent ones (`hl-recorder/`, since 2026-12-06).
 - **Prices of seven markets by the minute** (`watch/raw/<day>/`, since 2026-12-31).
+- **Bid, ask and depth of every open prediction market** at 12:00 UTC (`quotes/<day>.json.gz`, since January 2027): once a market is settled, Polymarket only gives one price per day.
 - **Fills of the live paper copies** (`runner/<bot>/events.jsonl`).
 - **Who was on the copy-trading lists each day**, including the ones that vanished later: OKX, Hyperliquid, Polymarket, and Bybit
   (`bybit-traders/days/<day>.json.gz`, since 2026-12-22; before that only the traders we still follow).
