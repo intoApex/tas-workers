@@ -1356,7 +1356,9 @@ def bar_words(market):
 # file is also run on the 20 coins that were the most traded when each year began, LUNA and other dead ones included ("then" in the
 # file). Of the bots up on today's coins about half are still up there, and none beats luck any more. Starting a record costs little,
 # so today's coins are enough for that; the Proven stage (realism.stage) needs both.
-LONG_FILE = os.environ.get("LAB_LONG_RECORDS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "long-records.json"))
+# The leverage board has a file of its own (2027-01-02): the same author's file, run there with shorts, leverage and funding, is another bot.
+# Until that day it read the spot file, and two bots showed years they had made on spot.
+LONG_FILE = os.environ.get("LAB_LONG_RECORDS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "long-records-futures.json" if FUT else "long-records.json"))
 LONG_BAD, LONG_BAD_DAYS, LONG_GOOD_DAYS, LONG_TRADES = -0.50, 365, 730, 50
 _LONG = {"at": None, "rows": {}, "past": {}}
 # Half of the Lab's public files are too young for a record of their own: their author changed them this year (2026-12-30). They were

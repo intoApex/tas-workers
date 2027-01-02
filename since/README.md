@@ -40,8 +40,15 @@ shorts paid each other. The bots are in `bots-futures.json` (389 public files on
 perpetuals with the most dollars traded in the December before each year, the ones taken off since included).
 
 Started by hand: Actions, "Long records for the leverage board". First candle by candle on both coin lists, then minute by minute what could be up. The results
-go to branches `results/leverage-...`; what the Lab should read comes in a pull request of its own.
+go to branches `results/leverage-...`. What the Lab reads is `strategy-lab/long-records-futures.json`; until January 2, 2027 the leverage board read the spot file.
 
 Two things differ from a live account. The contract list is made from the candles (how finely each coin was traded), because the exchange's own isn't open to
 servers in the US; a backtest places no order. And today's leverage tiers are used for all years.
 
+What came out (January 2, 2027): 314 files have a record, most of them a short one, because their authors still change them. 55 have a year and 30 trades. 42 of
+those lost half their money or more, 28 lost over 90%. Four are up: two read prices from the future, two are grid bots that made 3% and 10% in two years and four
+months, one of them with 15 liquidations. A bot that only bets on falling prices made 47% in 15 months, but simply being short of the same size in all 20 coins
+made about as much. Three that looked good candle by candle (+50%, +2% and twelve times the money) lost 36%, 41% and 53% minute by minute.
+
+33 records have no `then` yet, most of them because MATIC and LUNA have left the exchange and Freqtrade refuses a run with a coin it has no leverage tiers for.
+Since January 2 the coin that took over stands in (`tiers` in `since.py`).

@@ -84,5 +84,13 @@ if os.path.exists(f):
     j = json.load(open(f)); rows = j["records"]
     check(f"the file itself: {len(rows)} records, each complete", all(len(k.split(":")[0]) == 64 and r["days"] > 0 and r["result"] >= -1 and r["trades"] >= 0 and dt.date.fromisoformat(r["since"]) >= dt.date(2022, 1, 1) for k, r in rows.items()))
     n = [v(r) for r in rows.values()]; check(f"{n.count('good')} good, {n.count('bad')} bad, {n.count(None)} undecided", sum(E(r) is True for r in rows.values()) >= 100 and sum(E(r) is False for r in rows.values()) >= 300 and n.count("good") >= 5 and n.count("bad") >= 100, (n.count("good"), n.count("bad")))
+# the leverage board's own file (2027-01-02)
+g = f.replace("long-records.json", "long-records-futures.json"); k = json.load(open(g))["records"]
+check(f"the leverage board's file: {len(k)} records, each complete", len(k) > 250 and all(len(a.split(":")[0]) == 64 and r["days"] >= 30 and -1 <= r["result"] and 0 <= r["shorts"] <= r["trades"] and r["liquidated"] <= r["trades"]
+      and ("minute_by_minute" in r) and (r["then"] is None or set(r["then"]["years"]) == set(r["years"])) for a, r in k.items()))
+check("more than 50 times the money is never anybody's skill", all(r["peeks"] is True for r in k.values() if r["result"] > 50))
+import subprocess
+q = lambda mode: subprocess.run([sys.executable, "-c", "import lab; print(lab.LONG_FILE)"], capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(f)), env=dict({x: y for x, y in os.environ.items() if x != "LAB_LONG_RECORDS"}, LAB_MODE=mode)).stdout.strip()
+check("each board reads its own years", q("spot").endswith("/long-records.json") and q("futures").endswith("/long-records-futures.json"), (q("spot"), q("futures")))
 print("FAILURES:", len(fails), fails)
 sys.exit(1 if fails else 0)

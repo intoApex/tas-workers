@@ -136,6 +136,18 @@ def serve(folder, port=8099):
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", port), Answer).serve_forever, daemon=True).start()
 
 
+LIKE = {"MATIC": "POL", "LUNA": "LUNA2"}   # left the exchange: the coin that took over stands in for its leverage tiers
+
+
+def tiers(path=None):
+    """Freqtrade refuses a whole run when one coin has no leverage tiers, and its own list only knows the coins of today."""
+    if not path: import freqtrade.exchange as x; path = os.path.join(os.path.dirname(x.__file__), "binance_leverage_tiers.json")
+    t = json.load(open(path)); new = [c for c in COINS if pair(c) not in t]
+    for c in new: t[pair(c)] = [dict(r, symbol=pair(c)) for r in t[pair(LIKE.get(c, "POL"))]]
+    if new: json.dump(t, open(path, "w"))
+    return new
+
+
 def minutes(folder):
     """The 1-minute candles, one coin at a time (52 million rows)."""
     import numpy as np, pandas as pd
@@ -170,7 +182,9 @@ def config(year):
 
 def run(bots, day, out, shard, shards, fine=False):
     sys.path.insert(0, "/app"); import lab
-    if FUT: serve(lab.UD)
+    if FUT: serve(lab.UD); print("leverage tiers from a similar coin for", tiers(), flush=True)
+    for x in ("backtest_results", "data", "hyperopts", "hyperopt_results", "logs", "notebooks", "plot", "strategies", "freqaimodels"):  # Freqtrade makes them itself, and two runs that do it at once fail
+        os.makedirs(os.path.join(lab.UD, x), exist_ok=True)
     work = [b for i, b in enumerate(b for b in bots if b["id"] in day) if i % shards == shard]
     zips = {}; res = {}; t0 = time.time(); workers = 2 if fine else os.cpu_count() or 2
     def source(b):
